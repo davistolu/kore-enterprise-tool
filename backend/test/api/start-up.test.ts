@@ -55,7 +55,7 @@ it('starts even when the database is away, and tries again', async () => {
 
 it('says on the health page what is wrong with the database, without its address', async () => {
   await w.agent().get('/api/v1/health').expect(200, { status: 'ok' });
-  const health = new HealthController({ permission: { findFirst: () => Promise.reject(Object.assign(new Error('x'), { code: 'P2021' })) } } as never, {} as never);
+  const health = new HealthController({ permission: { findFirst: () => Promise.reject(Object.assign(new Error('x'), { code: 'P2021' })) } } as never, {} as never, {} as never);
   await expect(health.check()).rejects.toMatchObject({ status: HttpStatus.SERVICE_UNAVAILABLE, message: expect.stringContaining('missing some tables') as string });
   expect(databaseProblem(Object.assign(new Error('Authentication failed against the database server at db.example'), { code: 'P1000' }))).toBe('The database refused the name or password in DATABASE_URL.');
   expect(databaseProblem(new Error('connect ECONNREFUSED 10.0.0.1:5432'))).toBe('The database is not reachable.');
