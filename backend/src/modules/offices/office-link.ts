@@ -9,6 +9,7 @@ import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { PrismaService } from '../../database/prisma.service';
 import type { Prisma } from '../../generated/prisma/client';
+import { Copies } from '../../infrastructure/copies/copies.service';
 import { FileStore } from '../../infrastructure/storage/file-store';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service';
 import { AuditService } from '../audit-logs/audit.service';
@@ -36,10 +37,12 @@ export class OfficeLink implements OnModuleInit, BeforeApplicationShutdown {
     private readonly auth: AuthService,
     private readonly audit: AuditService,
     private readonly files: FileStore,
+    private readonly copies: Copies,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
   onModuleInit() {
+    this.copies.answer<{ serverId: string }>('office.commands', ({ serverId }) => (this.sessions.here(serverId) ? this.sendCommands(serverId) : null));
     this.realtime.route('/ws/office', async (req, socket, head) => {
       const ip = this.address(req);
       const f = this.failures.get(ip);
@@ -71,13 +74,19 @@ export class OfficeLink implements OnModuleInit, BeforeApplicationShutdown {
     const server = await this.prisma.officeServer.update({ where: { id }, data: { lastSeenAt: new Date() } });
     if (changed) await this.audit.record(this.prisma, { organisationId: server.organisationId, actor: { id: null, name: server.name }, action: 'office.key_changed', targetType: 'office', targetId: id, targetLabel: server.name, summary: `${server.name} changed its security key` });
     this.sessions.add(id, session);
-    session.listen({ ask: (type, body) => RequestContext.run({ requestId: randomUUID() }, () => this.answer(id, type, body)) });
+    session.listen({ ask: (type, body) => RequestContext.run({ requestId: randomUUID() }, () => this.answer(session, publicKey, type, body)) });
     this.log.log(`${server.name} connected`);
     session.onClose(() => this.log.log(`${server.name} disconnected`));
     void this.sendCommands(id).catch((e: Error) => this.log.warn(`Requests to ${server.name} will be tried again: ${e.message}`));
   }
 
-  private async answer(serverId: string, type: string, body: unknown) {
+  private async answer(session: LinkSession, publicKey: string, type: string, body: unknown) {
+    const serverId = session.peerId;
+    // Checked every time, so a removed office is cut off even if this copy never heard that it was removed.
+    if (!(await this.keysOf(serverId))?.includes(publicKey)) {
+      session.close(4401, 'removed');
+      throw new Error('This office is no longer connected.');
+    }
     if (!Object.hasOwn(CLOUD_ASKS, type)) throw new Error(`Unknown request: ${type}`);
     const kind = type as CloudAsk;
     const parsed = CLOUD_ASKS[kind].body.safeParse(body);
@@ -132,8 +141,9 @@ export class OfficeLink implements OnModuleInit, BeforeApplicationShutdown {
   /** Sends waiting requests, oldest first. One that can't be delivered stays waiting until it runs out of time. */
   async sendCommands(serverId: string) {
     await this.prisma.officeCommand.updateMany({ where: { serverId, status: 'QUEUED', expiresAt: { lte: new Date() } }, data: { status: 'EXPIRED', finishedAt: new Date(), detail: 'The office was not connected in time.' } });
-    const session = this.sessions.get(serverId);
-    if (!session) return;
+    const session = this.sessions.here(serverId);
+    // The copy that holds the connection does it. If there is none, the request waits for the office to come back.
+    if (!session) return void (await this.copies.ask('office.commands', { serverId }, 90_000).catch(() => undefined));
     for (const c of await this.prisma.officeCommand.findMany({ where: { serverId, status: 'QUEUED' }, orderBy: { createdAt: 'asc' } })) {
       const command: OfficeCommand = { id: c.id, name: c.name as OfficeCommand['name'], args: c.args, expiresAt: c.expiresAt.toISOString() };
       const r = await session.ask<{ ok: boolean; detail: string | null }>('command', command, 60_000);

@@ -42,6 +42,16 @@ export class World {
     return world;
   }
 
+  /** A second copy of the API with the same data, as when a host runs several. */
+  async copy(): Promise<World> {
+    const { app } = await createApp();
+    Object.assign(app.get(JobRunner), { every: () => undefined, runSoon: () => undefined });
+    await app.listen(0, '127.0.0.1');
+    const world = new World(app, app.get(PrismaService));
+    world.organisationId = this.organisationId;
+    return world;
+  }
+
   close = () => this.app.close();
 
   /** Runs every waiting event now, instead of waiting for the timer. */

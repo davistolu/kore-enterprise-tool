@@ -48,7 +48,9 @@ Offices keep their own records meanwhile. When they reconnect they notice that t
 Set the `S3_` values in `.env`. They take over from the folder. The bucket must be private.
 
 ## More than one API server
-Not supported yet. Offices and live updates are connected to one API process, so run a single `api`.
+Set `REDIS_URL` and keep files in S3, so that all of them share background work, sign-in limits and files. They pass messages to each other through the database, which needs a direct address and not a pooled one. Tests cover two at once, but it hasn't been used on a real server.
+
+For Vercel, see [Put the cloud on Vercel](VERCEL.md).
 
 ## Settings worth knowing
 | Setting | Meaning |

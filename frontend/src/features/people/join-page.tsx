@@ -13,7 +13,7 @@ import { email, requiredText } from '@kore/ui/lib/schemas';
 import { api, ApiError } from '@kore/ui/services/api';
 import { day } from '@kore/ui/utils/format';
 import { Heading, useLinkToken } from '@/features/auth/pages';
-import { Cropper, openPicture, type Picture } from './photo';
+import { Cropper, openPicture, photoToSend, type Picture } from './photo';
 
 interface Person { firstName: string; lastName: string; company: string; position: string | null; department: string; branch: string; startDate: string; hasPhoto: boolean }
 type Crop = { left: number; top: number; size: number };
@@ -46,8 +46,8 @@ export function JoinPage() {
     setError('');
     const body = new FormData();
     for (const [k, x] of Object.entries({ token, ...v, ...photo?.crop })) body.append(k, String(x));
-    if (photo) body.append('photo', photo.picture.file);
     try {
+      if (photo) body.append('photo', await photoToSend(photo.picture, photo.crop.size));
       await api.post('/join', body);
       setDone(true);
       window.scrollTo(0, 0);

@@ -6,7 +6,7 @@ import { ConfirmDialog } from '@kore/ui/components/feedback/confirm-dialog';
 import { Button } from '@kore/ui/components/ui/button';
 import { Panel } from '@kore/ui/components/ui/display';
 import { Dialog } from '@kore/ui/components/ui/overlay';
-import { api } from '@kore/ui/services/api';
+import { api, LARGEST_SEND } from '@kore/ui/services/api';
 import { day, fullName } from '@kore/ui/utils/format';
 import { useCan } from '@/hooks/use-session';
 import type { Employee } from './types';
@@ -36,6 +36,31 @@ export async function openPicture(file: File): Promise<Picture> {
     throw e instanceof DOMException ? new Error('That picture couldn’t be opened. Try another one.') : e;
   }
   return { file, url, width: img.naturalWidth, height: img.naturalHeight };
+}
+
+/** Room is left for the rest of what is sent with it. */
+const LARGEST_PHOTO = LARGEST_SEND - 64 * 1024;
+/** More dots than this and some phones can't draw it. */
+const MOST_DOTS = 16_000_000;
+
+/** The picture to send. A large one is redrawn smaller, because the server keeps a smaller copy anyway. The circle is measured in fractions, so it still fits. */
+export async function photoToSend(p: Picture, size: number): Promise<File> {
+  if (p.file.size <= LARGEST_PHOTO) return p.file;
+  const img = new Image();
+  img.src = p.url;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  for (let scale = Math.min(1, Math.sqrt(MOST_DOTS / (p.width * p.height))); size * Math.min(p.width, p.height) * scale >= SMALLEST + 2; scale *= 0.8) {
+    canvas.width = Math.floor(p.width * scale);
+    canvas.height = Math.floor(p.height * scale);
+    const c = canvas.getContext('2d')!;
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    c.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const made = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
+    if (made && made.size <= LARGEST_PHOTO) return new File([made], 'photo.jpg', { type: 'image/jpeg' });
+  }
+  throw new Error('That picture is too large to send this close up. Zoom out, or choose a smaller one.');
 }
 
 /** Move and zoom the picture until the face fills the circle. The circle is what goes on the ID card. */
@@ -123,7 +148,7 @@ export function PassportPhoto({ employee: e }: { employee: Employee }) {
   const save = async (crop: { left: number; top: number; size: number }) => {
     const form = new FormData();
     for (const [k, v] of Object.entries(crop)) form.append(k, String(v));
-    form.append('photo', picture!.file);
+    form.append('photo', await photoToSend(picture!, crop.size));
     await api.upload(`/employees/${e.id}/photo`, form);
     refresh();
     setPicture(null);

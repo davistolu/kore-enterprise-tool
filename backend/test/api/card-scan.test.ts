@@ -16,6 +16,7 @@ async function office() {
   const co = await company(w);
   const made = (await (await w.as('super_admin')).post('/api/v1/offices').send({ name: `Office ${co.branch.code}`, branchId: co.branch.id }).expect(201)).body;
   const first = await pairOffice(w, made.code);
+  first.session.client.stop();
   await w.prisma.device.create({ data: { serverId: first.serverId, key: 'usb:1', name: 'Front desk', kind: 'READER', adapter: 'pcsc', capabilities: ['card.uid'], simulated: false, state: 'READY', stateAt: new Date() } });
   const asked: { type: string; body: Record<string, unknown> }[] = [];
   const answer = { fn: (_: { type: string; body: Record<string, unknown> }): object | Promise<object> => ({ ok: true }) };
@@ -56,7 +57,7 @@ describe('giving a card from the cloud', () => {
     o.answer.fn = () => ({ nonsense: true });
     expect((await hr.post('/api/v1/cards/scan').send({ employeeId: ada.id, reader: 'usb:1' }).expect(503)).body.error.code).toBe('office_away');
     o.session.client.stop();
-    await expect.poll(async () => (await hr.get(`/api/v1/cards/readers?employeeId=${ada.id}`)).body.server.connected).toBe(false);
+    await expect.poll(async () => (await hr.get(`/api/v1/cards/readers?employeeId=${ada.id}`)).body.server.connected, { timeout: 8_000 }).toBe(false);
     expect((await hr.post('/api/v1/cards/scan').send({ employeeId: ada.id, reader: 'usb:1' }).expect(503)).body.error.message).toContain('isn’t connected');
   });
 
