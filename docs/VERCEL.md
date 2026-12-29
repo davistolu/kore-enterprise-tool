@@ -69,7 +69,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 Keep the encryption key in a password manager. Without it, everyone has to set up two-step sign-in again.
 
-4. Deploy. The backend runs in Frankfurt, next to the database, because `vercel.json` says so. `https://your-backend-address/api/v1/health` should answer `{"status":"ok"}`. If the database can't be used, the same page says why.
+4. Deploy. The backend runs in Frankfurt, next to the database, because `vercel.json` says so. `https://your-backend-address/api/v1/health` should answer `{"status":"ok"}`. If the database can't be used, the same page says why. `/api/v1/health/files` does the same for S3, by saving and removing a tiny file.
 
 ## 4. Connect the website
 1. In the website's project, add the setting `API_URL` with the backend's address, such as `https://kore-backend.vercel.app`.

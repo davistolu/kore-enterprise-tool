@@ -1,7 +1,17 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DeleteObjectCommand, GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { HttpStatus, Logger } from '@nestjs/common';
+import { AppError } from '../../common/errors';
 import type { Env } from '../../config/env';
+import { storageProblem } from './problem';
+
+/** The person sees that their file is the trouble. The reason is for whoever runs the server. */
+export class StorageDown extends AppError {
+  constructor(readonly reason: string) {
+    super(HttpStatus.SERVICE_UNAVAILABLE, 'files_unavailable', "Files can't be saved or opened right now. Please try again later, or tell your administrator.");
+  }
+}
 
 /** Private files. Nothing here has a public address: the API reads a file and hands it over after checking who is asking. */
 export abstract class FileStore {
@@ -37,6 +47,7 @@ export class DiskFiles extends FileStore {
 }
 
 export class S3Files extends FileStore {
+  private readonly log = new Logger('Files');
   private readonly client: S3Client;
   private readonly bucket: string;
   constructor(env: Env) {
@@ -49,7 +60,7 @@ export class S3Files extends FileStore {
     });
   }
   async put(key: string, body: Buffer, type: string) {
-    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: type }));
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: type })).catch((e: unknown) => this.fail(e));
   }
   async get(key: string) {
     try {
@@ -57,10 +68,15 @@ export class S3Files extends FileStore {
       return Buffer.from(await r.Body!.transformToByteArray());
     } catch (e) {
       if (e instanceof NoSuchKey) return null;
-      throw e;
+      return this.fail(e);
     }
   }
   async remove(key: string) {
-    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key })).catch((e: unknown) => this.fail(e));
+  }
+  private fail(e: unknown): never {
+    const down = new StorageDown(storageProblem(e));
+    this.log.error(`${down.reason} (${(e as Error).name}: ${(e as Error).message})`);
+    throw down;
   }
 }
