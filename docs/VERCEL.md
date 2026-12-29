@@ -5,7 +5,7 @@ There are two Vercel projects from the same repository:
 | Project | Root Directory | Preset | Settings file |
 |---|---|---|---|
 | Website | `frontend` | Vite | `frontend/vercel.mjs` |
-| Backend | the top folder | Container | `vercel.json` and `Dockerfile` |
+| Backend | `backend` | NestJS | `backend/vercel.json` |
 
 People only use the website's address. It passes everything under `/api` on to the backend. The database is on Neon and files are in S3. Redis isn't needed.
 
@@ -13,7 +13,7 @@ It is set up to fit the free plan:
 - **Reminders and regular payments** run when someone uses the app, and once a day at about 6 in the morning, Lagos time, if nobody does. Nothing is lost while the backend sleeps, but some reminders arrive later.
 - **Notifications** are checked for each minute, because an open live connection would use up the free allowance.
 
-> **Not proven yet.** The backend has never been deployed, and Vercel's containers are still in beta. Do a trial run first, and use the list at the end.
+> **Not proven yet.** The backend builds with Vercel's own tool, but it has never been deployed. Do a trial run first, and use the list at the end.
 >
 > If it doesn't work out, [a server of your own](DEPLOYMENT.md) runs the same code.
 
@@ -52,12 +52,11 @@ Keep the window open for step 5. Never run `db:seed` here: it adds the example d
 
 ## 3. Deploy the backend
 1. Merge the code into `main`, the branch Vercel puts live.
-2. Import the repository. Set **Root Directory** to the top folder, not `backend`, because the build needs `pnpm-lock.yaml` and the shared packages. Choose the **Container** preset.
+2. Import the repository. Set **Root Directory** to `backend` and choose the **NestJS** preset. Leave **Include files outside the root directory** on, because the build also uses `pnpm-lock.yaml` and the shared packages. No Docker is involved.
 3. Add these settings, for **Production** only, so that test versions can't reach the real data:
 
 | Setting | Value |
 |---|---|
-| `PORT` | `4100` |
 | `WEB_URL` | The **website's** address, starting with `https://`. Changes sent from any other address are refused |
 | `DATABASE_URL` | The Neon address |
 | `ENCRYPTION_KEY` | 32 random bytes. The command below makes one |
