@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { postgresAdapter } from '../../src/database/adapter';
+import { databaseOptions } from '../../src/database/adapter';
 import type { Db } from '../../src/database/prisma.service';
 import { PrismaClient } from '../../src/generated/prisma/client';
 import { seedBusiness, seedDefaults } from './business';
@@ -17,7 +17,7 @@ const PARTS: { name: string; done: (db: PrismaClient) => Promise<boolean>; run: 
 
 async function main() {
   if (process.env.NODE_ENV === 'production') throw new Error('Sample data must never be loaded in production. Use "pnpm setup" instead.');
-  const db = new PrismaClient({ adapter: postgresAdapter(process.env.DATABASE_URL) });
+  const db = new PrismaClient(databaseOptions(process.env.DATABASE_URL));
   try {
     for (const part of PARTS) {
       if (await part.done(db)) console.log(`${part.name}: already there`);

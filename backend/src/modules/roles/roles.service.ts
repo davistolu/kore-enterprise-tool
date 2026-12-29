@@ -1,7 +1,8 @@
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { RequestContext } from '../../common/context/request-context';
 import { conflict, forbidden, invalid, notFound } from '../../common/errors';
 import { type Db, PrismaService } from '../../database/prisma.service';
+import { databaseProblem } from '../../database/problem';
 import type { AccessScope } from '../../generated/prisma/client';
 import { EventBus } from '../../infrastructure/events/event-bus';
 import { AuditService, type Change } from '../audit-logs/audit.service';
@@ -12,16 +13,36 @@ import type { CreateRoleDto, GrantDto, UpdateRoleDto } from './roles.dto';
 
 const SCOPE_LABEL: Record<AccessScope, string> = { OWN: 'own records', DEPARTMENT: 'their department', BRANCH: 'their branch', ALL: 'everyone' };
 
+/** How long to wait before trying the permissions again. */
+const RETRY_MS = 15_000;
+
 @Injectable()
-export class RolesService implements OnModuleInit {
+export class RolesService implements OnModuleInit, OnApplicationShutdown {
+  private readonly log = new Logger('Roles');
+  private retry?: NodeJS.Timeout;
+  private stopped = false;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly events: EventBus,
   ) {}
 
+  /** A database that is slow or away mustn't stop the server from starting, so this tries again until it works. */
   async onModuleInit() {
-    await this.prisma.$transaction((tx) => syncPermissions(tx), { timeout: 30_000 });
+    try {
+      await this.prisma.$transaction((tx) => syncPermissions(tx), { timeout: 30_000 });
+    } catch (e) {
+      if (this.stopped) return;
+      this.log.error(`Permissions aren't up to date yet, trying again soon. ${databaseProblem(e)} (${(e as Error).message.trim()})`);
+      this.retry = setTimeout(() => void this.onModuleInit(), RETRY_MS);
+      this.retry.unref();
+    }
+  }
+
+  onApplicationShutdown() {
+    this.stopped = true;
+    clearTimeout(this.retry);
   }
 
   list() {

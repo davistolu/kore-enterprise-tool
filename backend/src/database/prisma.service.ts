@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { postgresAdapter } from './adapter';
+import { databaseOptions } from './adapter';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { Prisma, PrismaClient } from '../generated/prisma/client';
@@ -10,7 +10,7 @@ export type Db = Prisma.TransactionClient;
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor(@Inject(ENV) env: Env) {
-    super({ adapter: postgresAdapter(env.DATABASE_URL) });
+    super(databaseOptions(env.DATABASE_URL));
   }
 
   async onModuleInit() {
