@@ -3,7 +3,7 @@
 name: kore-enterprise
 
 x-api: &api
-  build: { context: ., dockerfile: backend/Dockerfile, target: api }
+  build: { context: ., dockerfile: Dockerfile, target: api }
   environment: &settings
     NODE_ENV: production
     WEB_URL: https://${SITE_ADDRESS:?set SITE_ADDRESS in .env}
@@ -37,7 +37,7 @@ services:
 
   migrate:
     <<: *api
-    build: { context: ., dockerfile: backend/Dockerfile, target: migrate }
+    build: { context: ., dockerfile: Dockerfile, target: migrate }
     depends_on: { db: { condition: service_healthy } }
     restart: "no"
 

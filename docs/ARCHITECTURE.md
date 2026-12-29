@@ -41,7 +41,7 @@ The office half is described in [HYBRID-PLAN.md](HYBRID-PLAN.md).
 
 ## Cross-module work
 - A change and its domain event are written in the same transaction (outbox). A dispatcher runs each handler once per event, recorded in `event_deliveries`, with retries. Repeats do nothing.
-- With `REDIS_URL` set, BullMQ schedules this. Without it, a timer in the API process does. The database is the source of truth in both cases.
+- With `REDIS_URL` set, BullMQ schedules this. Without it, timers in the API process do, and `job_runs` keeps each job's last run, so jobs catch up after a sleep and only one copy does each run. The database is the source of truth in both cases.
 
 ## Hardware
 - Cloud API ← **office server** (outbound secure WebSocket) ↔ Device Bridge ↔ device. The API never connects into the office network.

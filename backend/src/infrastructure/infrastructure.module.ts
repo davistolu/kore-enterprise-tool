@@ -2,6 +2,7 @@ import path from 'node:path';
 import { Global, Module } from '@nestjs/common';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
+import { PrismaService } from '../database/prisma.service';
 import { Copies } from './copies/copies.service';
 import { EventBus } from './events/event-bus';
 import { BullJobRunner } from './jobs/bull-job-runner';
@@ -20,7 +21,7 @@ import { UploadPieces } from './uploads/upload-pieces';
     EventBus,
     RealtimeService,
     UploadPieces,
-    { provide: JobRunner, inject: [ENV], useFactory: (env: Env) => (env.REDIS_URL ? new BullJobRunner(env.REDIS_URL) : new TimerJobRunner()) },
+    { provide: JobRunner, inject: [ENV, PrismaService], useFactory: (env: Env, prisma: PrismaService) => (env.REDIS_URL ? new BullJobRunner(env.REDIS_URL) : new TimerJobRunner(prisma)) },
     {
       provide: Mailer,
       inject: [ENV],
