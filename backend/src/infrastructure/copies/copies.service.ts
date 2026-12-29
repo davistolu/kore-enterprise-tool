@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleIn
 import { Client } from 'pg';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
+import { CONNECT_MS } from '../../database/adapter';
 import { PrismaService } from '../../database/prisma.service';
 
 const CHANNEL = 'kore_copies';
@@ -97,7 +98,7 @@ export class Copies implements OnModuleInit, OnApplicationShutdown {
 
   private async listen() {
     if (this.stopped) return;
-    const client = new Client({ connectionString: this.env.DATABASE_URL, keepAlive: true });
+    const client = new Client({ connectionString: this.env.DATABASE_URL, keepAlive: true, connectionTimeoutMillis: CONNECT_MS });
     let over = false;
     const lost = (e?: Error) => {
       if (over) return;

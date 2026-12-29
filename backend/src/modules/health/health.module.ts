@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '../../common/decorators/access.decorators';
 import { AppError } from '../../common/errors';
+import { databaseProblem } from '../../database/problem';
 import { PrismaService } from '../../database/prisma.service';
 import { JobRunner } from '../../infrastructure/jobs/job-runner';
 
@@ -19,10 +20,11 @@ export class HealthController {
   @SkipThrottle()
   async check() {
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      // Reads a real table, so a database without its tables doesn't pass.
+      await this.prisma.permission.findFirst({ select: { key: true } });
       return { status: 'ok' };
-    } catch {
-      throw new AppError(HttpStatus.SERVICE_UNAVAILABLE, 'unavailable', 'The database is not reachable.');
+    } catch (e) {
+      throw new AppError(HttpStatus.SERVICE_UNAVAILABLE, 'unavailable', databaseProblem(e));
     }
   }
 

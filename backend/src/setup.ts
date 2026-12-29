@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { parseArgs } from 'node:util';
-import { postgresAdapter } from './database/adapter';
+import { databaseOptions } from './database/adapter';
 import { newToken, sha256 } from './common/utils/crypto';
 import { loadEnv } from './config/env';
 import { PrismaClient } from './generated/prisma/client';
@@ -15,7 +15,7 @@ async function main() {
     throw new Error('Usage: node dist/setup.js --organisation "Name" --email you@company.com --first-name Ada --last-name Obi');
   }
   const env = loadEnv();
-  const db = new PrismaClient({ adapter: postgresAdapter(env.DATABASE_URL) });
+  const db = new PrismaClient(databaseOptions(env.DATABASE_URL));
   const token = newToken();
   try {
     await db.$transaction(async (tx) => {
