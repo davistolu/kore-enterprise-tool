@@ -21,6 +21,7 @@ import { type IdCard, idCardState, PRINT_STATUS, type PrintJob } from './types';
 
 const CARDS: Column<IdCard>[] = [
   { id: 'name', header: 'Name', sort: 'name', cell: (c) => <span className="flex items-center gap-3"><Avatar name={c.name} src={photoOf(c.employee)} /><span><span className="block font-medium">{c.name}</span><span className="block text-[13px] text-muted">{c.staffNumber}</span></span></span> },
+  { id: 'position', header: 'Job position', cell: (c) => c.position ?? <span className="text-muted">Not on the card</span> },
   { id: 'department', header: 'Department', cell: (c) => c.department },
   { id: 'branch', header: 'Branch', cell: (c) => c.employee.branch.name },
   { id: 'made', header: 'Made', sort: 'createdAt', cell: (c) => day(c.createdAt), className: 'whitespace-nowrap' },

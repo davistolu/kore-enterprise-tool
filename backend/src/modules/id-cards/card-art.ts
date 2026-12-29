@@ -16,7 +16,7 @@ const ART = {
   'back.png': path.join(__dirname, '../../../assets/id-card/back.png'),
 };
 
-export interface CardContents { name: string; staffNumber: string; department: string; checkUrl: string; face: Buffer }
+export interface CardContents { name: string; staffNumber: string; position: string | null; department: string; checkUrl: string; face: Buffer }
 export type Side = 'FRONT' | 'BACK';
 interface Template { label: string; front: (c: CardContents) => Buffer; back: () => Buffer }
 
@@ -66,15 +66,20 @@ function qr(text: string, centreX: number, top: number, size: number) {
 function koreFront(c: CardContents) {
   const mid = CARD.width / 2;
   const name = fit(c.name, 560, 32, 25, 600);
+  const role = c.position ? fit(c.position, 540, 25, 19, 400) : { lines: [], size: 25 };
   const dept = fit(c.department, 480, 29, 20, 300);
   const nameTop = 452;
   const nameLine = name.size * 1.15;
-  const idY = nameTop + (name.lines.length - 1) * nameLine + 36;
+  const roleY = nameTop + (name.lines.length - 1) * nameLine + 34;
+  const roleLine = role.size * 1.15;
+  const idY = roleY + (role.lines.length ? (role.lines.length - 1) * roleLine + 33 : 2);
   const deptWidth = Math.max(...dept.lines.map((l) => textWidth(l, dept.size, 300)));
-  const deptY = idY + 45;
+  const deptY = idY + 43;
   const deptX = mid - (deptWidth + 38) / 2;
   const lines = (l: string[], x: number, y: number, step: number) => l.map((t, i) => `<tspan x="${x}" y="${y + i * step}">${safe(t)}</tspan>`).join('');
-  const qrTop = Math.max(578, deptY + (dept.lines.length - 1) * dept.size * 1.1 + 34);
+  const qrTop = Math.round(Math.max(578, deptY + (dept.lines.length - 1) * dept.size * 1.1 + 32));
+  // Long details push the code down, so it gives up a little size to stay clear of the logo.
+  const qrSize = Math.min(244, 880 - qrTop);
   return draw(`
     <defs>
       <pattern id="people" width="47" height="47" patternUnits="userSpaceOnUse" patternTransform="translate(8 14) rotate(-25)">
@@ -94,13 +99,14 @@ function koreFront(c: CardContents) {
     <circle cx="${mid}" cy="284" r="106" fill="none" stroke="${GOLD}" stroke-width="4"/>
     <g font-family="Outfit" text-anchor="middle">
       <text font-family="${family(c.name)}" font-size="${name.size}" font-weight="600" fill="#191D31">${lines(name.lines, mid, nameTop, nameLine)}</text>
+      <text font-family="${family(c.position ?? '')}" font-size="${role.size}" fill="${GREEN}">${lines(role.lines, mid, roleY, roleLine)}</text>
       <text x="${mid}" y="${idY}" font-size="22" fill="#4A4D57">${safe(c.staffNumber)}</text>
     </g>
     <g fill="none" stroke="#3FA97E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" transform="translate(${deptX} ${deptY - 24}) scale(1.17)">
       <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>
     </g>
     <text font-family="${family(c.department)}" font-size="${dept.size}" font-weight="300" fill="#3FA97E">${lines(dept.lines, deptX + 38, deptY, dept.size * 1.1)}</text>
-    ${qr(c.checkUrl, mid, Math.round(qrTop), 244)}
+    ${qr(c.checkUrl, mid, qrTop, qrSize)}
     <image x="36" y="896" width="112" height="${(112 * 227) / 520}" xlink:href="${uri(asset('logo.png'), 'png')}"/>
     <text x="172" y="936" font-family="Outfit" font-size="19.5" fill="${GREEN}"><tspan fill="${GOLD}">Stop</tspan> food waste. <tspan fill="${GOLD}">Start</tspan> direct trade</text>
     <rect x="1.5" y="1.5" width="${CARD.width - 3}" height="${CARD.height - 3}" rx="36" fill="none" stroke="${GOLD}" stroke-width="3"/>`);

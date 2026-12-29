@@ -8,6 +8,7 @@ Supplied by the user on 27 December 2026. This is the default card template for 
 | Green top with the repeating person pattern, gold line below it | Same |
 | Round photo with a gold ring, overlapping the green and white areas | The passport photograph kept on the employee’s record (asked for by the user on 28 December 2026) |
 | "Frank Jane Doe" | Employee's full name |
+| (not in the picture) | Job position, under the name (asked for by the user on 29 December 2026) |
 | Phone number line | Staff ID |
 | Green tick and "Personal" | Tick and the employee's department |
 | QR code in dark green | QR code that identifies the card |
