@@ -35,7 +35,7 @@ export class NotificationsService implements OnModuleInit {
     const unique = [...new Set(userIds)];
     if (!unique.length) return;
     await tx.notification.createMany({ data: unique.map((userId) => ({ userId, ...n })), skipDuplicates: true });
-    setTimeout(() => unique.forEach((id) => this.realtime.notifyUser(id, 'notifications')), 100).unref();
+    setTimeout(() => this.realtime.notifyUsers(unique, 'notifications'), 100).unref();
   }
 
   async list(q: ListQueryDto, unreadOnly: boolean) {

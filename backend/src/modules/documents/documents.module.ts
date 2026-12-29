@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { Body, Controller, Delete, Get, Header, HttpCode, Injectable, Logger, Module, type OnApplicationBootstrap, type OnModuleInit, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiTags, OmitType, PartialType } from '@nestjs/swagger';
 import { type Actor, RequestContext } from '../../common/context/request-context';
 import { RequirePermissions } from '../../common/decorators/access.decorators';
@@ -13,6 +12,7 @@ import { DocumentClass, DocumentStatus, type Prisma } from '../../generated/pris
 import { EventBus } from '../../infrastructure/events/event-bus';
 import { JobRunner } from '../../infrastructure/jobs/job-runner';
 import { FileStore } from '../../infrastructure/storage/file-store';
+import { FileInPieces } from '../../infrastructure/uploads/upload-pieces';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { AuditService } from '../audit-logs/audit.service';
 import { employeesWithin } from '../employees/employee-scope';
@@ -332,7 +332,7 @@ export class DocumentsService implements OnModuleInit, OnApplicationBootstrap {
   }
 }
 
-const Upload_ = () => UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_FILE, files: 1, fields: 10 } }));
+const Upload_ = () => UseInterceptors(FileInPieces('file', { limits: { fileSize: MAX_FILE, files: 1, fields: 10 } }));
 
 @ApiTags('Folders')
 @Controller('folders')

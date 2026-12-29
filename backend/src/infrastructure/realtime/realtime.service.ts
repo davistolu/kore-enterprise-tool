@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { Injectable, Logger, type BeforeApplicationShutdown } from '@nestjs/common';
 import { WebSocket, WebSocketServer } from 'ws';
+import { Copies } from '../copies/copies.service';
 
 type Upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => Promise<void>;
 
@@ -14,6 +15,11 @@ export class RealtimeService implements BeforeApplicationShutdown {
   private readonly byUser = new Map<string, Set<WebSocket>>();
   private readonly alive = new WeakSet<WebSocket>();
   private pinger?: NodeJS.Timeout;
+
+  constructor(private readonly copies: Copies) {
+    copies.hear<{ userIds: string[]; topic: string }>('user.news', ({ userIds, topic }) => this.showNews(userIds, topic));
+    copies.hear<{ userId: string }>('user.signed-out', ({ userId }) => this.cutOff(userId));
+  }
 
   attach(http: Server) {
     http.on('upgrade', (req, socket, head) => {
@@ -66,13 +72,24 @@ export class RealtimeService implements BeforeApplicationShutdown {
     });
   }
 
-  /** Tells a person's open windows that something changed. They then fetch it, so no private data travels here. */
-  notifyUser(userId: string, topic: string) {
-    for (const ws of this.byUser.get(userId) ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ topic }));
+  /** Tells people's open windows that something changed. They then fetch it, so no private data travels here. */
+  notifyUsers(userIds: string[], topic: string) {
+    this.showNews(userIds, topic);
+    // In small groups, because one message between copies can't be long.
+    for (let i = 0; i < userIds.length; i += 100) this.copies.tell('user.news', { userIds: userIds.slice(i, i + 100), topic });
   }
 
   /** Used when a session ends or an account is suspended. */
   disconnectUser(userId: string) {
+    this.cutOff(userId);
+    this.copies.tell('user.signed-out', { userId });
+  }
+
+  private showNews(userIds: string[], topic: string) {
+    for (const id of userIds) for (const ws of this.byUser.get(id) ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ topic }));
+  }
+
+  private cutOff(userId: string) {
     for (const ws of this.byUser.get(userId) ?? []) ws.close(4001, 'signed out');
   }
 

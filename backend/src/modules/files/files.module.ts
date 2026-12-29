@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { Body, Controller, Delete, Get, Global, Header, HttpCode, Injectable, Logger, Module, Param, ParseUUIDPipe, Post, Query, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { type Actor, RequestContext } from '../../common/context/request-context';
 import { AnyUser } from '../../common/decorators/access.decorators';
@@ -8,6 +8,7 @@ import { forbidden, invalid, notFound } from '../../common/errors';
 import { Id, Text } from '../../common/validation/fields';
 import { PrismaService } from '../../database/prisma.service';
 import { FileStore } from '../../infrastructure/storage/file-store';
+import { FileInPieces } from '../../infrastructure/uploads/upload-pieces';
 import { AuditService } from '../audit-logs/audit.service';
 import { inspectFile, MAX_FILE, type Upload, VIEWABLE } from './file-kinds';
 
@@ -24,8 +25,14 @@ export class AddFileDto extends SubjectDto {
   @Text({ optional: true, max: 60 }) label?: string | null;
 }
 
+/** Vercel only passes on a larger answer that is sent bit by bit, so its size isn't given first. */
+const SENT_WHOLE = 4 * 1024 * 1024;
+function* slices(b: Buffer) {
+  for (let i = 0; i < b.length; i += 65_536) yield b.subarray(i, i + 65_536);
+}
+
 export const fileOf = (body: Buffer, f: { name: string; type: string }, inline = false) =>
-  new StreamableFile(body, { type: f.type, disposition: `${inline && VIEWABLE.has(f.type) ? 'inline' : 'attachment'}; filename="${f.name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name)}` });
+  new StreamableFile(Readable.from(slices(body)), { type: f.type, length: body.length > SENT_WHOLE ? undefined : body.length, disposition: `${inline && VIEWABLE.has(f.type) ? 'inline' : 'attachment'}; filename="${f.name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name)}` });
 
 /** Files attached to other records. Each module registers who may open its own. */
 @Injectable()
@@ -104,7 +111,7 @@ export class FilesController {
 
   @Post()
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_FILE, files: 1, fields: 5 } }))
+  @UseInterceptors(FileInPieces('file', { limits: { fileSize: MAX_FILE, files: 1, fields: 5 } }))
   add(@Body() dto: AddFileDto, @UploadedFile() file: Upload | undefined) {
     return this.attachments.add(dto, file);
   }

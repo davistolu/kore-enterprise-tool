@@ -61,7 +61,7 @@ pnpm build
 ```
 
 ## Guides
-- [Put the cloud on a server](docs/DEPLOYMENT.md)
+- [Put the cloud on a server](docs/DEPLOYMENT.md), or [on Vercel](docs/VERCEL.md)
 - [Set up an office computer](docs/OFFICE-INSTALL.md)
 - [Card readers, printers and doors](docs/HARDWARE.md): what works, and what still needs real devices
 - [How it is built](docs/ARCHITECTURE.md) and [the plan for cloud and offices](docs/HYBRID-PLAN.md)

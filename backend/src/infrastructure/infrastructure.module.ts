@@ -2,6 +2,7 @@ import path from 'node:path';
 import { Global, Module } from '@nestjs/common';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
+import { Copies } from './copies/copies.service';
 import { EventBus } from './events/event-bus';
 import { BullJobRunner } from './jobs/bull-job-runner';
 import { JobRunner } from './jobs/job-runner';
@@ -9,13 +10,16 @@ import { TimerJobRunner } from './jobs/timer-job-runner';
 import { FileMailer, NoMailer, Mailer, SmtpMailer } from './mail/mailer';
 import { DiskFiles, FileStore, S3Files } from './storage/file-store';
 import { RealtimeService } from './realtime/realtime.service';
+import { UploadPieces } from './uploads/upload-pieces';
 
 /** Picks an adapter for each outside service from the settings. Business modules only see the abstract type. */
 @Global()
 @Module({
   providers: [
+    Copies,
     EventBus,
     RealtimeService,
+    UploadPieces,
     { provide: JobRunner, inject: [ENV], useFactory: (env: Env) => (env.REDIS_URL ? new BullJobRunner(env.REDIS_URL) : new TimerJobRunner()) },
     {
       provide: Mailer,
@@ -37,6 +41,6 @@ import { RealtimeService } from './realtime/realtime.service';
       },
     },
   ],
-  exports: [EventBus, RealtimeService, JobRunner, Mailer, FileStore],
+  exports: [Copies, UploadPieces, EventBus, RealtimeService, JobRunner, Mailer, FileStore],
 })
 export class InfrastructureModule {}

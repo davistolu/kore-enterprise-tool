@@ -83,3 +83,17 @@ model EventDelivery {
   @@id([eventId, handler])
   @@map("event_deliveries")
 }
+
+/// Part of a file that is too large to send in one go. Kept until the last part arrives, or for an hour.
+model UploadPiece {
+  uploadId  String   @map("upload_id") @db.Uuid
+  number    Int
+  userId    String   @map("user_id") @db.Uuid
+  data      Bytes
+  size      Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([userId, uploadId, number])
+  @@index([createdAt])
+  @@map("upload_pieces")
+}

@@ -4,7 +4,7 @@ import { RequestContext } from '../../common/context/request-context';
 import { AppError, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../database/prisma.service';
 import { employeesWithin } from '../employees/employee-scope';
-import { OfficeSessions } from '../offices/office-sessions';
+import { OfficeAway, OfficeSessions } from '../offices/office-sessions';
 import type { GiveCardDto, ScanCardDto } from './cards.dto';
 
 const AWAY = 'The office server isn’t connected right now. Check that its computer is on and has internet, or give the card at the office’s own screens.';
@@ -22,7 +22,7 @@ export class CardScanService {
     const { branch, server } = await this.officeOf(employeeId);
     const devices = server ? await this.prisma.device.findMany({ where: { serverId: server.id, kind: 'READER', enabled: true }, orderBy: { name: 'asc' } }) : [];
     const rank = (d: { simulated: boolean; purpose: string }) => (d.simulated ? 2 : 0) + (d.purpose === 'REGISTRATION' ? 0 : 1);
-    const connected = !!server && !!this.sessions.get(server.id);
+    const connected = !!server && (await this.sessions.connected(server.id));
     return {
       branch: branch.name, server: server && { id: server.id, name: server.name, connected },
       readers: devices.sort((a, b) => rank(a) - rank(b)).map((d) => ({ id: d.key, name: d.name, simulated: d.simulated, ready: connected && d.state === 'READY' })),
@@ -54,7 +54,8 @@ export class CardScanService {
     const employee = await this.prisma.employee.findFirst({ where: { id: employeeId, AND: [employeesWithin(actor, 'cards.manage')] }, select: { branch: { select: { id: true, name: true } } } });
     if (!employee) throw notFound('employee');
     const servers = await this.prisma.officeServer.findMany({ where: { organisationId: actor.organisationId, branchId: employee.branch.id, status: 'ACTIVE' }, orderBy: { createdAt: 'asc' } });
-    return { branch: employee.branch, server: servers.find((s) => this.sessions.get(s.id)) ?? servers[0] ?? null };
+    const up = servers.length > 1 ? await Promise.all(servers.map((s) => this.sessions.connected(s.id))) : [];
+    return { branch: employee.branch, server: servers[up.indexOf(true)] ?? servers[0] ?? null };
   }
 
   private async connected(employeeId: string) {
@@ -64,13 +65,11 @@ export class CardScanService {
   }
 
   private async ask(serverId: string, type: OfficeAsk, body: object, timeoutMs?: number) {
-    const session = this.sessions.get(serverId);
-    if (!session) throw new AppError(HttpStatus.SERVICE_UNAVAILABLE, 'office_away', AWAY);
     let answer: OfficeAnswer;
     try {
-      answer = officeAnswerSchema.parse(await session.ask(type, body, timeoutMs));
-    } catch {
-      throw new AppError(HttpStatus.SERVICE_UNAVAILABLE, 'office_away', 'The office server didn’t answer. It may have lost its connection or need an update. Try again in a moment.');
+      answer = officeAnswerSchema.parse(await this.sessions.ask(serverId, type, body, timeoutMs));
+    } catch (e) {
+      throw new AppError(HttpStatus.SERVICE_UNAVAILABLE, 'office_away', e instanceof OfficeAway ? AWAY : 'The office server didn’t answer. It may have lost its connection or need an update. Try again in a moment.');
     }
     if (!answer.ok) throw new AppError(HttpStatus.CONFLICT, answer.code, answer.detail);
     return answer;

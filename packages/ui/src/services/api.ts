@@ -28,7 +28,7 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, 'unavailable', 'Korè Enterprise is not responding right now. Please try again in a moment.');
 }
 
-async function send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+async function send(method: string, path: string, body?: unknown, signal?: AbortSignal, headers?: Record<string, string>): Promise<Response> {
   const form = body instanceof FormData;
   let res: Response;
   try {
@@ -36,7 +36,7 @@ async function send(method: string, path: string, body?: unknown, signal?: Abort
       method,
       signal,
       credentials: 'same-origin',
-      headers: { 'X-Requested-With': 'kore-enterprise', ...(body !== undefined && !form && { 'Content-Type': 'application/json' }) },
+      headers: { 'X-Requested-With': 'kore-enterprise', ...(body !== undefined && !form && { 'Content-Type': 'application/json' }), ...headers },
       body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     });
   } catch {
@@ -49,8 +49,34 @@ async function send(method: string, path: string, body?: unknown, signal?: Abort
   throw error;
 }
 
+/** Hosts such as Vercel refuse anything much larger than this in one go. */
+export const LARGEST_SEND = 4 * 1024 * 1024;
+
+/** Sends all but the last part of a large file. The server keeps them and puts the file together when the rest arrives. */
+async function sendPieces(method: string, path: string, form: FormData, signal?: AbortSignal) {
+  const large = [...form].find((e): e is [string, File] => e[1] instanceof File && e[1].size > LARGEST_SEND);
+  if (!large) return { body: form };
+  const [field, file] = large;
+  const count = Math.ceil(file.size / LARGEST_SEND);
+  const id = crypto.randomUUID();
+  const piece = (n: number) => new File([file.slice((n - 1) * LARGEST_SEND, n * LARGEST_SEND)], file.name, { type: file.type });
+  const headers = (n: number) => ({ 'X-Upload-Id': id, 'X-Upload-Piece': `${n}/${count}` });
+  for (let n = 1; n < count; n++) {
+    const part = new FormData();
+    part.append(field, piece(n));
+    // One more try each, because a long upload is the likeliest thing to meet a short break in the connection.
+    const res = await send(method, path, part, signal, headers(n)).catch((e: ApiError) => (e.code === 'offline' ? send(method, path, part, signal, headers(n)) : Promise.reject(e)));
+    await res.text();
+  }
+  const rest = new FormData();
+  for (const [k, v] of form) if (k !== field) rest.append(k, v);
+  rest.append(field, piece(count));
+  return { body: rest, headers: headers(count) };
+}
+
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const res = await send(method, path, body, signal);
+  const sent = body instanceof FormData ? await sendPieces(method, path, body, signal) : { body };
+  const res = await send(method, path, sent.body, signal, 'headers' in sent ? sent.headers : undefined);
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
