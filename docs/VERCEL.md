@@ -63,6 +63,16 @@ Keep the window open for step 5. Never run `db:seed` here: it adds the example d
 | `S3_BUCKET`, `S3_REGION` | The bucket's name, and `eu-central-1` for Frankfurt |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | The S3 key |
 
+**Keeping files with Neon instead of Amazon.** In the Neon project, open **Object storage** and create a **Private** bucket. Then open **Connect**, **Storage**, **Parameters only**, and copy the values across under our names. Neon's own names don't work here.
+
+| Our setting | Neon's value |
+|---|---|
+| `S3_BUCKET` | The name you gave the bucket. Neon doesn't list it with the others |
+| `S3_ENDPOINT` | `AWS_ENDPOINT_URL_S3` |
+| `S3_REGION` | `AWS_REGION` |
+| `S3_ACCESS_KEY_ID` | `AWS_ACCESS_KEY_ID` |
+| `S3_SECRET_ACCESS_KEY` | `AWS_SECRET_ACCESS_KEY` |
+
 ```powershell
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
