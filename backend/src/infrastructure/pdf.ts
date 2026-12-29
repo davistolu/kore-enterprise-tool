@@ -1,7 +1,7 @@
 import PDFDocument from 'pdfkit';
+import { FONT } from './fonts';
 
 /** Plain, printable A4 documents: a heading, some facts, tables and paragraphs. Noto Sans has the naira sign and the dotted Yoruba and Igbo letters. */
-const font = (weight: string) => require.resolve(`@expo-google-fonts/noto-sans/${weight}.ttf`);
 const GREEN = '#194332';
 const GREY = '#5B6660';
 const LINE = '#D5DAD6';
@@ -10,12 +10,12 @@ export interface PdfTable { title?: string; head: string[]; rows: (string | numb
 export interface PdfContents { organisation: string; title: string; subtitle?: string; facts?: [string, string | null | undefined][]; tables?: PdfTable[]; text?: string; foot?: string; landscape?: boolean }
 
 export function makePdf(c: PdfContents): Promise<Buffer> {
-  const doc = new PDFDocument({ size: 'A4', layout: c.landscape ? 'landscape' : 'portrait', margin: 44, bufferPages: true, info: { Title: c.title, Author: c.organisation } });
+  const doc = new PDFDocument({ font: FONT.noto, size: 'A4', layout: c.landscape ? 'landscape' : 'portrait', margin: 44, bufferPages: true, info: { Title: c.title, Author: c.organisation } });
   const done = new Promise<Buffer>((resolve, reject) => {
     const parts: Buffer[] = [];
     doc.on('data', (d: Buffer) => parts.push(d)).on('end', () => resolve(Buffer.concat(parts))).on('error', reject);
   });
-  doc.registerFont('regular', font('400Regular/NotoSans_400Regular')).registerFont('bold', font('600SemiBold/NotoSans_600SemiBold'));
+  doc.registerFont('regular', FONT.noto).registerFont('bold', FONT.notoBold);
   const left = doc.page.margins.left;
   const width = doc.page.width - left * 2;
   const bottom = () => doc.page.height - doc.page.margins.bottom - 16;

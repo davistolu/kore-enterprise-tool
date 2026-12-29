@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 import { create } from 'qrcode';
+import { FONT } from '../../infrastructure/fonts';
 
 /** Draws ID cards from the design in docs/design/id-card. Portrait, the size of a bank card, 638 by 1012 at 300 dots per inch. */
 export const CARD = { width: 638, height: 1012 };
@@ -9,28 +10,24 @@ export const CARD = { width: 638, height: 1012 };
 const SCALE = 2;
 const GREEN = '#194332';
 const GOLD = '#D3A014';
-/** Built code sits at a different depth from the source, so this looks upwards for the artwork. */
-const ASSETS = (() => {
-  for (let at = __dirname; ; at = path.dirname(at)) {
-    const here = path.join(at, 'assets', 'id-card');
-    if (existsSync(here)) return here;
-    if (path.dirname(at) === at) throw new Error('The ID card artwork (assets/id-card) is missing.');
-  }
-})();
+/** Named in full for the same reason as the fonts. Source and built code sit equally deep, so one path fits both. */
+const ART = {
+  'logo.png': path.join(__dirname, '../../../assets/id-card/logo.png'),
+  'back.png': path.join(__dirname, '../../../assets/id-card/back.png'),
+};
 
 export interface CardContents { name: string; staffNumber: string; department: string; checkUrl: string; face: Buffer }
 export type Side = 'FRONT' | 'BACK';
 interface Template { label: string; front: (c: CardContents) => Buffer; back: () => Buffer }
 
-const font = (family: string, name: string) => require.resolve(`@expo-google-fonts/${family}/${name}.ttf`);
 /** Noto Sans steps in for letters Outfit doesn't have, such as the dotted ones in Yoruba and Igbo names. */
 const FONTS = {
   loadSystemFonts: false, defaultFontFamily: 'Outfit',
-  fontFiles: [font('outfit', '300Light/Outfit_300Light'), font('outfit', '400Regular/Outfit_400Regular'), font('outfit', '600SemiBold/Outfit_600SemiBold'), font('noto-sans', '300Light/NotoSans_300Light'), font('noto-sans', '400Regular/NotoSans_400Regular'), font('noto-sans', '600SemiBold/NotoSans_600SemiBold')],
+  fontFiles: Object.values(FONT),
 };
 const asset = (() => {
   const seen = new Map<string, Buffer>();
-  return (name: string) => seen.get(name) ?? (seen.set(name, readFileSync(path.join(ASSETS, name))), seen.get(name)!);
+  return (name: keyof typeof ART) => seen.get(name) ?? (seen.set(name, readFileSync(ART[name])), seen.get(name)!);
 })();
 /** One font for the whole line, so a name is never half in one style and half in another. */
 const family = (s: string) => (/[\u0300-\u036F\u1E00-\u1EFF]/.test(s.normalize('NFC')) ? 'Noto Sans' : 'Outfit');

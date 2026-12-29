@@ -2,7 +2,8 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { transform } from '@swc/core';
 
-export const OUT = path.resolve('.local', 'test-build');
+/** As deep as src and dist, so paths from the code to backend/assets still fit. */
+export const OUT = path.resolve('.test-build');
 
 /**
  * Compiles src once with SWC. API tests load the result as ordinary Node modules, which starts about ten
