@@ -104,7 +104,7 @@ export function IdCardDetails({ card: c }: { card: IdCard }) {
   return (
     <div className="@container space-y-5">
       {c.changed.length > 0 && (
-        <p className="rounded-md bg-warning-wash px-3 py-2.5 text-warning">{c.employee.firstName}’s {c.changed.join(' and ')} changed after this card was made. Make a new card to bring it up to date.</p>
+        <p className="rounded-md bg-warning-wash px-3 py-2.5 text-warning">{c.employee.firstName}’s {c.changed.join(' and ')} on this card {c.changed.length > 1 ? 'don’t' : 'doesn’t'} match their record. Make a new card to bring it up to date.</p>
       )}
       <div className="flex flex-col gap-6 @xl:flex-row">
         <div className="flex w-full max-w-md shrink-0 gap-4 @xl:w-96"><Side key={`f${c.id}${c.employee.photoAt}`} card={c} side="FRONT" label="Front" /><Side key={`b${c.id}`} card={c} side="BACK" label="Back" /></div>

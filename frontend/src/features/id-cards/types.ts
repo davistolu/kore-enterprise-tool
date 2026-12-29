@@ -9,6 +9,7 @@ export interface IdCard {
   id: string;
   name: string;
   staffNumber: string;
+  position: string | null;
   department: string;
   status: 'ACTIVE' | 'CANCELLED';
   statusReason: string | null;

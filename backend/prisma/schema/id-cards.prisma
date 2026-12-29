@@ -23,6 +23,8 @@ model IdCard {
   name           String
   staffNumber    String       @map("staff_number")
   department     String
+  /// Empty for someone with no job position, and on cards made before it was printed.
+  position       String?
   status         IdCardStatus @default(ACTIVE)
   statusReason   String?      @map("status_reason")
   validUntil     DateTime     @map("valid_until") @db.Date

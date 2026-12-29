@@ -14,7 +14,7 @@ import { DEFAULT_TEMPLATE, type Side, TEMPLATES } from './card-art';
 import type { CreateIdCardDto, IdCardQueryDto } from './id-cards.dto';
 
 const INCLUDE = {
-  employee: { select: { id: true, firstName: true, middleName: true, lastName: true, staffNumber: true, status: true, photoAt: true, department: { select: { name: true } }, branch: { select: { id: true, name: true } } } },
+  employee: { select: { id: true, firstName: true, middleName: true, lastName: true, staffNumber: true, status: true, photoAt: true, position: { select: { title: true } }, department: { select: { name: true } }, branch: { select: { id: true, name: true } } } },
   printJobs: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, status: true, detail: true, simulated: true, createdAt: true, finishedAt: true } },
 } satisfies Prisma.IdCardInclude;
 type Row = Prisma.IdCardGetPayload<{ include: typeof INCLUDE }>;
@@ -48,7 +48,7 @@ export class IdCardsService {
 
   private view({ code, ...c }: Row) {
     const e = c.employee;
-    const changed = [printedName(e) !== c.name && 'name', e.department.name !== c.department && 'department', e.staffNumber !== c.staffNumber && 'staff number', e.photoAt && e.photoAt > c.createdAt && 'photo'].filter(Boolean);
+    const changed = [printedName(e) !== c.name && 'name', (e.position?.title ?? null) !== c.position && 'job position', e.department.name !== c.department && 'department', e.staffNumber !== c.staffNumber && 'staff number', e.photoAt && e.photoAt > c.createdAt && 'photo'].filter(Boolean);
     return {
       ...c, checkUrl: this.checkUrl(code), expired: c.validUntil < today(), lastPrint: c.printJobs[0] ?? null, printJobs: undefined,
       /** What has changed on the person's record since this card was made. */
@@ -60,7 +60,7 @@ export class IdCardsService {
   list(q: IdCardQueryDto) {
     const where: Prisma.IdCardWhereInput = {
       organisationId: this.organisationId, employee: employeesWithin(RequestContext.actor(), 'cards.view'), status: q.status ?? undefined, employeeId: q.employeeId ?? undefined,
-      AND: (q.search ?? '').split(/\s+/).filter(Boolean).map((w) => ({ OR: [{ name: contains(w) }, { staffNumber: contains(w) }, { department: contains(w) }] })),
+      AND: (q.search ?? '').split(/\s+/).filter(Boolean).map((w) => ({ OR: [{ name: contains(w) }, { staffNumber: contains(w) }, { position: contains(w) }, { department: contains(w) }] })),
     };
     const order = orderBy<Prisma.IdCardOrderByWithRelationInput>(q.sort, { createdAt: (d) => ({ createdAt: d }), name: (d) => ({ name: d }), validUntil: (d) => ({ validUntil: d }) }, 'createdAt:desc');
     return paginate(q, async (p) => (await this.prisma.idCard.findMany({ where, include: INCLUDE, orderBy: order, ...p })).map((r) => this.view(r)), () => this.prisma.idCard.count({ where }));
@@ -79,7 +79,7 @@ export class IdCardsService {
     if (validUntil <= today()) throw invalid('Choose a later date.', { validUntil: 'Choose a date after today.' });
     if (validUntil.getTime() > Date.now() + 10 * 366 * 86_400_000) throw invalid('Choose an earlier date.', { validUntil: 'A card can be good for up to 10 years.' });
     return this.prisma.$transaction(async (tx) => {
-      const e = await tx.employee.findFirst({ where: { AND: [{ id: dto.employeeId }, employeesWithin(actor, 'cards.view')] }, include: { department: true } });
+      const e = await tx.employee.findFirst({ where: { AND: [{ id: dto.employeeId }, employeesWithin(actor, 'cards.view')] }, include: { department: true, position: true } });
       if (!e) throw notFound('employee');
       // One at a time for each person, so two people pressing the button can't leave two good cards.
       await tx.$queryRaw`SELECT 1 FROM employees WHERE id = ${e.id}::uuid FOR UPDATE`;
@@ -87,7 +87,7 @@ export class IdCardsService {
       if (!e.photoAt) throw conflict(`Add ${e.firstName}’s passport photo first. It goes on the card.`);
       const name = printedName(e);
       const { count: replaced } = await tx.idCard.updateMany({ where: { employeeId: e.id, status: 'ACTIVE' }, data: { status: 'CANCELLED', statusReason: 'Replaced by a new card', endedAt: new Date() } });
-      const row = await tx.idCard.create({ data: { organisationId: actor.organisationId, employeeId: e.id, code: newCode(), template: dto.template ?? DEFAULT_TEMPLATE, name, staffNumber: e.staffNumber, department: e.department.name, validUntil, issuedBy: actor.name }, include: INCLUDE });
+      const row = await tx.idCard.create({ data: { organisationId: actor.organisationId, employeeId: e.id, code: newCode(), template: dto.template ?? DEFAULT_TEMPLATE, name, staffNumber: e.staffNumber, position: e.position?.title ?? null, department: e.department.name, validUntil, issuedBy: actor.name }, include: INCLUDE });
       await this.audit.record(tx, { action: 'id_card.made', targetType: 'id_card', targetId: row.id, targetLabel: name, summary: `Made ${replaced ? 'a new ID card' : 'an ID card'} for ${name}`, changes: this.audit.diff({}, { 'Valid until': dto.validUntil }) });
       return this.view(row);
     });
@@ -118,7 +118,7 @@ export class IdCardsService {
     return this.render(await this.find(this.prisma, id), side);
   }
 
-  async render(c: { code: string; template: string; name: string; staffNumber: string; department: string; employeeId: string }, side: Side): Promise<Buffer> {
+  async render(c: { code: string; template: string; name: string; staffNumber: string; position: string | null; department: string; employeeId: string }, side: Side): Promise<Buffer> {
     const t = TEMPLATES[c.template] ?? TEMPLATES[DEFAULT_TEMPLATE];
     if (side === 'BACK') return t.back();
     const face = await this.photos.load(this.prisma, c.employeeId, 'face');
@@ -139,8 +139,8 @@ export class IdCardsService {
   async check(code: string) {
     const c = await this.known(code);
     const organisation = c.employee.organisation.name;
-    if (c.state !== 'ACTIVE') return { state: c.state, organisation, name: null, staffNumber: null, department: null, validUntil: null };
-    return { state: c.state, organisation, name: c.name, staffNumber: c.staffNumber, department: c.department, validUntil: c.validUntil };
+    if (c.state !== 'ACTIVE') return { state: c.state, organisation, name: null, staffNumber: null, position: null, department: null, validUntil: null };
+    return { state: c.state, organisation, name: c.name, staffNumber: c.staffNumber, position: c.position, department: c.department, validUntil: c.validUntil };
   }
 
   async checkPhoto(code: string) {

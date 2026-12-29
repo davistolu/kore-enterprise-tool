@@ -7,7 +7,7 @@ import { Skeleton } from '@kore/ui/components/ui/display';
 import { api, ApiError } from '@kore/ui/services/api';
 import { dayTime } from '@kore/ui/utils/format';
 
-interface Check { state: 'ACTIVE' | 'EXPIRED' | 'CANCELLED' | 'SUSPENDED'; organisation: string; name: string | null; staffNumber: string | null; department: string | null; validUntil: string | null }
+interface Check { state: 'ACTIVE' | 'EXPIRED' | 'CANCELLED' | 'SUSPENDED'; organisation: string; name: string | null; staffNumber: string | null; position: string | null; department: string | null; validUntil: string | null }
 
 const ANSWER: Record<Check['state'] | 'UNKNOWN' | 'FAILED', { icon: LucideIcon; band: string; title: string; body: string }> = {
   ACTIVE: { icon: BadgeCheck, band: 'bg-brand', title: 'This card is good', body: 'Check that the photo is the person in front of you.' },
@@ -51,7 +51,7 @@ export function CardCheckPage() {
             <p className="mt-6 text-3xl font-semibold tracking-tight">{c.name}</p>
             <p className="mt-1 text-lg text-ink-soft">{c.staffNumber}</p>
             <dl className="mt-6 grid max-w-xl gap-x-10 gap-y-4 sm:grid-cols-2">
-              {([['Department', c.department], ['Works at', c.organisation]] as const).map(([k, v]) => <div key={k}><dt className="text-[13px] text-muted">{k}</dt><dd className="text-base font-medium">{v}</dd></div>)}
+              {([['Job position', c.position], ['Department', c.department], ['Works at', c.organisation]] as const).map(([k, v]) => v && <div key={k}><dt className="text-[13px] text-muted">{k}</dt><dd className="text-base font-medium">{v}</dd></div>)}
             </dl>
           </>
         )}

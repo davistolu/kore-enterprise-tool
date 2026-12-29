@@ -81,11 +81,19 @@ describe('ID cards', () => {
     const none = await co.employee('Nophoto');
     expect((await make(none.id, 409)).error.message).toContain('passport photo');
     const [ada, bola] = [await person(co, 'Ada'), await person(co, 'Bola')];
+    // The longest details there could be, so the code has the least room it will ever get.
+    const title = 'Senior Regional Procurement and Cold Chain Logistics Coordinator';
+    const position = await w.prisma.position.create({ data: { organisationId: w.organisationId, departmentId: co.department.id, title, code: `P${randomUUID().slice(0, 8)}` } });
+    await w.prisma.employee.update({ where: { id: ada.id }, data: { positionId: position.id, firstName: 'Oluwadamilola Ngozichukwuka', middleName: 'Temitope Abdulrahman' } });
     const [a, b] = [await scan((await make(ada.id)).id), await scan((await make(bola.id)).id)];
     expect(a.url.origin).toBe('http://localhost:4200');
     expect(a.code).not.toBe(b.code);
-    expect(await a.check()).toMatchObject({ state: 'ACTIVE', name: 'Ada Tester', staffNumber: ada.staffNumber, department: co.department.name });
-    expect(await b.check()).toMatchObject({ state: 'ACTIVE', name: 'Bola Tester' });
+    expect(await a.check()).toMatchObject({ state: 'ACTIVE', name: 'Oluwadamilola Ngozichukwuka Temitope Abdulrahman Tester', staffNumber: ada.staffNumber, position: title, department: co.department.name });
+    expect(await b.check()).toMatchObject({ state: 'ACTIVE', name: 'Bola Tester', position: null });
+    // Given a job after the card was made: the card is marked as out of date.
+    await w.prisma.employee.update({ where: { id: bola.id }, data: { positionId: position.id } });
+    expect((await hr.get(`/api/v1/id-cards?employeeId=${bola.id}`).expect(200)).body.data[0].changed).toEqual(['job position']);
+    expect((await hr.get(`/api/v1/id-cards?employeeId=${ada.id}`).expect(200)).body.data[0].changed).toEqual([]);
     await w.agent().get(`/api/v1/id-check/${a.code}/photo`).expect(200);
     await w.agent().get(`/api/v1/id-check/${'A'.repeat(24)}`).expect(404);
   });
