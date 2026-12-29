@@ -1,0 +1,106 @@
+model ReviewCycle {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  from           DateTime     @db.Date
+  to             DateTime     @db.Date
+  dueOn          DateTime     @map("due_on") @db.Date
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  reviews      Review[]
+
+  @@map("review_cycles")
+}
+
+/// The employee writes first, then the reviewer, then the employee confirms they have read it.
+enum ReviewStatus {
+  EMPLOYEE
+  REVIEWER
+  SHARED
+  DONE
+}
+
+model Review {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  cycleId    String       @map("cycle_id") @db.Uuid
+  employeeId String       @map("employee_id") @db.Uuid
+  reviewerId String?      @map("reviewer_id") @db.Uuid
+  status     ReviewStatus @default(EMPLOYEE)
+  selfText   String?      @map("self_text")
+  selfRating Int?         @map("self_rating")
+  text       String?
+  nextSteps  String?      @map("next_steps")
+  rating     Int?
+  reply      String?
+  sharedAt   DateTime?    @map("shared_at") @db.Timestamptz(3)
+  finishedAt DateTime?    @map("finished_at") @db.Timestamptz(3)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  cycle    ReviewCycle  @relation(fields: [cycleId], references: [id], onDelete: Restrict)
+  employee Employee     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  reviewer User?        @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+  goals    ReviewGoal[]
+
+  @@unique([cycleId, employeeId])
+  @@map("reviews")
+}
+
+model ReviewGoal {
+  id       String @id @default(uuid(7)) @db.Uuid
+  reviewId String @map("review_id") @db.Uuid
+  order    Int
+  text     String
+  /// How far it got, 0 to 100.
+  progress Int    @default(0)
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@map("review_goals")
+}
+
+enum ConductKind {
+  NOTE
+  QUERY
+  VERBAL_WARNING
+  WRITTEN_WARNING
+  FINAL_WARNING
+  COMMENDATION
+}
+
+/// Disciplinary records and commendations. Never edited; closing one adds the outcome.
+model ConductRecord {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  employeeId String      @map("employee_id") @db.Uuid
+  kind       ConductKind
+  happenedOn DateTime    @map("happened_on") @db.Date
+  text       String
+  outcome    String?
+  closedAt   DateTime?   @map("closed_at") @db.Timestamptz(3)
+  byName     String      @map("by_name")
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId])
+  @@map("conduct_records")
+}
+
+model EmployeeBenefit {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  employeeId String    @map("employee_id") @db.Uuid
+  name       String
+  provider   String?
+  reference  String?
+  startsOn   DateTime  @map("starts_on") @db.Date
+  endsOn     DateTime? @map("ends_on") @db.Date
+  note       String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId])
+  @@map("employee_benefits")
+}

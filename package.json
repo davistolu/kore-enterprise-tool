@@ -1,0 +1,25 @@
+{
+  "name": "kore-enterprise",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "packageManager": "pnpm@10.11.0",
+  "scripts": {
+    "db:start": "node scripts/dev-db.mjs start",
+    "db:stop": "node scripts/dev-db.mjs stop",
+    "db:status": "node scripts/dev-db.mjs status",
+    "db:reset": "node scripts/dev-db.mjs reset && pnpm db:migrate && pnpm db:seed",
+    "db:migrate": "pnpm --filter backend db:deploy",
+    "db:seed": "pnpm --filter backend db:seed",
+    "dev": "pnpm packages && pnpm --parallel --filter backend --filter frontend dev",
+    "build": "pnpm --parallel -r build",
+    "typecheck": "pnpm --parallel -r typecheck",
+    "lint": "pnpm --parallel -r lint",
+    "test": "pnpm --parallel -r test",
+    "packages": "pnpm --filter @kore/contracts --filter @kore/link build",
+    "installer:windows": "node installer/windows/build.mjs",
+    "dev:office": "pnpm packages && pnpm --parallel --filter local-api --filter local-web --filter device-bridge dev:simulated"
+  }
+}

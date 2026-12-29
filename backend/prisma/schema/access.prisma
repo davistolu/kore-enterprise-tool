@@ -1,0 +1,145 @@
+enum DoorMode {
+  NORMAL
+  /// Ignores every card.
+  LOCKED
+  /// Lets everyone through, for an emergency.
+  OPEN
+}
+
+enum CardNeed {
+  BASIC
+  STRONG
+}
+
+/// A door a controller can open. The controller decides who gets in, from the list it stores.
+model Door {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  branchId       String       @map("branch_id") @db.Uuid
+  locationId     String?      @map("location_id") @db.Uuid
+  controllerId   String?      @map("controller_id") @db.Uuid
+  /// Which of the controller's own door connections this one is wired to.
+  controllerDoor Int          @default(1) @map("controller_door")
+  name           String
+  code           String
+  /// BASIC doors accept cards that can be copied, such as the NTAG215.
+  needs          CardNeed     @default(BASIC)
+  mode           DoorMode     @default(NORMAL)
+  modeReason     String?      @map("mode_reason")
+  modeBy         String?      @map("mode_by")
+  modeAt         DateTime?    @map("mode_at") @db.Timestamptz(3)
+  /// Last thing the door itself reported.
+  state          String?
+  stateAt        DateTime?    @map("state_at") @db.Timestamptz(3)
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  location     Location?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  controller   Device?      @relation(fields: [controllerId], references: [id], onDelete: SetNull)
+  zones        AccessZone[]
+  rules        AccessRule[]
+  events       DoorEvent[]
+
+  @@unique([organisationId, code])
+  @@index([branchId, status])
+  @@map("doors")
+}
+
+/// Doors that are always given out together, such as "Finance floor".
+model AccessZone {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  branchId       String       @map("branch_id") @db.Uuid
+  name           String
+  code           String
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  doors        Door[]
+  rules        AccessRule[]
+
+  @@unique([organisationId, code])
+  @@map("access_zones")
+}
+
+/// When a door may be used. `windows` holds [{ days, from, to }].
+model AccessHours {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  code           String
+  windows        Json
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  rules        AccessRule[]
+
+  @@unique([organisationId, code])
+  @@map("access_hours")
+}
+
+/// Lets one person or one department use one door or one zone. Ended, never deleted.
+model AccessRule {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organisationId String    @map("organisation_id") @db.Uuid
+  employeeId     String?   @map("employee_id") @db.Uuid
+  departmentId   String?   @map("department_id") @db.Uuid
+  doorId         String?   @map("door_id") @db.Uuid
+  zoneId         String?   @map("zone_id") @db.Uuid
+  /// Any time when empty.
+  hoursId        String?   @map("hours_id") @db.Uuid
+  validFrom      DateTime? @map("valid_from") @db.Timestamptz(3)
+  validUntil     DateTime? @map("valid_until") @db.Timestamptz(3)
+  note           String?
+  createdBy      String    @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
+  endedBy        String?   @map("ended_by")
+  endReason      String?   @map("end_reason")
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  employee     Employee?    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  door         Door?        @relation(fields: [doorId], references: [id], onDelete: Restrict)
+  zone         AccessZone?  @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  hours        AccessHours? @relation(fields: [hoursId], references: [id], onDelete: Restrict)
+
+  @@index([organisationId, endedAt])
+  @@index([employeeId])
+  @@map("access_rules")
+}
+
+/// What happened at a door, as the office recorded it. A trigger refuses every change.
+model DoorEvent {
+  id         String   @id @db.Uuid
+  doorId     String   @map("door_id") @db.Uuid
+  serverId   String   @map("server_id") @db.Uuid
+  /// Set when someone tried the door. Empty when the door itself changed.
+  granted    Boolean?
+  reason     String?
+  state      String?
+  employeeId String?  @map("employee_id") @db.Uuid
+  uid        String?
+  decidedBy  String?  @map("decided_by")
+  byName     String?  @map("by_name")
+  note       String?
+  simulated  Boolean
+  at         DateTime @db.Timestamptz(3)
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  door     Door      @relation(fields: [doorId], references: [id], onDelete: Restrict)
+  employee Employee? @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([doorId, at(sort: Desc)])
+  @@index([employeeId, at(sort: Desc)])
+  @@index([at(sort: Desc)])
+  @@map("door_events")
+}

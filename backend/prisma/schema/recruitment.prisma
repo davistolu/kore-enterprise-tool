@@ -1,0 +1,227 @@
+enum StageKind {
+  APPLIED
+  SCREENING
+  SHORTLISTED
+  INTERVIEW
+  ASSESSMENT
+  OFFER
+  HIRED
+}
+
+/// The steps an application moves through. Applied, Offer and Hired are always there; the rest can be changed.
+model RecruitmentStage {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organisationId String    @map("organisation_id") @db.Uuid
+  name           String
+  kind           StageKind
+  order          Int
+
+  organisation Organisation     @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  applications JobApplication[]
+
+  @@index([organisationId, order])
+  @@map("recruitment_stages")
+}
+
+enum VacancyStatus {
+  DRAFT
+  WAITING
+  OPEN
+  ON_HOLD
+  CLOSED
+}
+
+model Vacancy {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organisationId String         @map("organisation_id") @db.Uuid
+  number         String
+  title          String
+  branchId       String         @map("branch_id") @db.Uuid
+  departmentId   String         @map("department_id") @db.Uuid
+  positionId     String?        @map("position_id") @db.Uuid
+  employmentType EmploymentType @default(FULL_TIME) @map("employment_type")
+  openings       Int            @default(1)
+  description    String
+  requirements   String?
+  /// Shown only to people with recruitment.pay.
+  salaryFrom     Decimal?       @map("salary_from") @db.Decimal(18, 2)
+  salaryTo       Decimal?       @map("salary_to") @db.Decimal(18, 2)
+  closesOn       DateTime?      @map("closes_on") @db.Date
+  status         VacancyStatus  @default(DRAFT)
+  openedAt       DateTime?      @map("opened_at") @db.Timestamptz(3)
+  createdById    String?        @map("created_by_id") @db.Uuid
+  createdBy      String         @map("created_by")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation     @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch       Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department   Department       @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  position     Position?        @relation(fields: [positionId], references: [id], onDelete: SetNull)
+  applications JobApplication[]
+
+  @@unique([organisationId, number])
+  @@index([organisationId, status])
+  @@map("vacancies")
+}
+
+model Applicant {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  firstName      String   @map("first_name")
+  lastName       String   @map("last_name")
+  email          String
+  phone          String?
+  city           String?
+  source         String?
+  summary        String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation     @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  applications JobApplication[]
+
+  @@unique([organisationId, email])
+  @@map("applicants")
+}
+
+enum JobApplicationStatus {
+  ACTIVE
+  REJECTED
+  WITHDRAWN
+  HIRED
+}
+
+model JobApplication {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  vacancyId      String               @map("vacancy_id") @db.Uuid
+  applicantId    String               @map("applicant_id") @db.Uuid
+  stageId        String               @map("stage_id") @db.Uuid
+  status         JobApplicationStatus @default(ACTIVE)
+  expectedSalary Decimal?             @map("expected_salary") @db.Decimal(18, 2)
+  closedReason   String?              @map("closed_reason")
+  employeeId     String?              @unique @map("employee_id") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vacancy     Vacancy            @relation(fields: [vacancyId], references: [id], onDelete: Restrict)
+  applicant   Applicant          @relation(fields: [applicantId], references: [id], onDelete: Restrict)
+  stage       RecruitmentStage   @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  employee    Employee?          @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  events      ApplicationEvent[]
+  interviews  Interview[]
+  assessments Assessment[]
+  offers      JobOffer[]
+
+  @@unique([vacancyId, applicantId])
+  @@index([vacancyId, status])
+  @@map("job_applications")
+}
+
+enum ApplicationEventKind {
+  APPLIED
+  MOVED
+  NOTE
+  EMAIL
+  INTERVIEW
+  ASSESSMENT
+  OFFER
+  CLOSED
+  HIRED
+}
+
+model ApplicationEvent {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  applicationId String               @map("application_id") @db.Uuid
+  kind          ApplicationEventKind
+  text          String
+  detail        String?
+  byName        String               @map("by_name")
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, createdAt])
+  @@map("application_events")
+}
+
+enum InterviewStatus {
+  PLANNED
+  DONE
+  CANCELLED
+}
+
+model Interview {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  applicationId String          @map("application_id") @db.Uuid
+  title         String
+  at            DateTime        @db.Timestamptz(3)
+  minutes       Int             @default(45)
+  place         String
+  status        InterviewStatus @default(PLANNED)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  panel       Interviewer[]
+
+  @@index([at])
+  @@map("interviews")
+}
+
+/// A person on the panel, and what they thought afterwards.
+model Interviewer {
+  interviewId String    @map("interview_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  score       Int?
+  hire        Boolean?
+  strengths   String?
+  concerns    String?
+  givenAt     DateTime? @map("given_at") @db.Timestamptz(3)
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([interviewId, userId])
+  @@map("interviewers")
+}
+
+model Assessment {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  name          String
+  score         Decimal  @db.Decimal(6, 2)
+  outOf         Decimal  @map("out_of") @db.Decimal(6, 2)
+  note          String?
+  byName        String   @map("by_name")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@map("assessments")
+}
+
+enum OfferStatus {
+  WAITING
+  APPROVED
+  SENT
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+model JobOffer {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  applicationId String      @map("application_id") @db.Uuid
+  salary        Decimal     @db.Decimal(18, 2)
+  startDate     DateTime    @map("start_date") @db.Date
+  replyBy       DateTime    @map("reply_by") @db.Date
+  terms         String?
+  status        OfferStatus @default(WAITING)
+  byName        String      @map("by_name")
+  sentAt        DateTime?   @map("sent_at") @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@map("job_offers")
+}

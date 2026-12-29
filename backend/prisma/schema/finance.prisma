@@ -1,0 +1,183 @@
+model ExpenseCategory {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  code           String
+  description    String?
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation       @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  expenses     Expense[]
+  budgets      Budget[]
+  recurring    RecurringExpense[]
+  rules        ApprovalRule[]
+
+  @@unique([organisationId, code])
+  @@map("expense_categories")
+}
+
+model Project {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  code           String
+  description    String?
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  expenses     Expense[]
+
+  @@unique([organisationId, code])
+  @@map("projects")
+}
+
+/// Money a department may spend in a year. Without a category it covers everything else the department spends.
+model Budget {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  departmentId   String   @map("department_id") @db.Uuid
+  categoryId     String?  @map("category_id") @db.Uuid
+  year           Int
+  amount         Decimal  @db.Decimal(18, 2)
+  note           String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation     @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  department   Department       @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  category     ExpenseCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([organisationId, year])
+  @@map("budgets")
+}
+
+enum ExpenseKind {
+  /// Someone paid from their own pocket.
+  REIMBURSEMENT
+  /// The company pays a supplier or other person.
+  PAYMENT
+}
+
+enum ExpenseStatus {
+  WAITING
+  APPROVED
+  REJECTED
+  PAID
+  CANCELLED
+}
+
+model Expense {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  organisationId  String        @map("organisation_id") @db.Uuid
+  number          String
+  kind            ExpenseKind
+  title           String
+  description     String?
+  amount          Decimal       @db.Decimal(18, 2)
+  spentOn         DateTime      @map("spent_on") @db.Date
+  categoryId      String        @map("category_id") @db.Uuid
+  departmentId    String        @map("department_id") @db.Uuid
+  projectId       String?       @map("project_id") @db.Uuid
+  vendorId        String?       @map("vendor_id") @db.Uuid
+  purchaseOrderId String?       @map("purchase_order_id") @db.Uuid
+  recurringId     String?       @map("recurring_id") @db.Uuid
+  status          ExpenseStatus @default(WAITING)
+  requestedById   String?       @map("requested_by_id") @db.Uuid
+  requestedBy     String        @map("requested_by")
+  paidOn          DateTime?     @map("paid_on") @db.Date
+  paidBy          String?       @map("paid_by")
+  payMethod       String?       @map("pay_method")
+  payReference    String?       @map("pay_reference")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation  Organisation      @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  category      ExpenseCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  department    Department        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  project       Project?          @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  vendor        Vendor?           @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder?    @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  recurring     RecurringExpense? @relation(fields: [recurringId], references: [id], onDelete: SetNull)
+  requester     User?             @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  pettyCash     PettyCashEntry[]
+
+  @@unique([organisationId, number])
+  /// One expense per due date, however often the job runs.
+  @@unique([recurringId, spentOn])
+  @@index([organisationId, status])
+  @@index([departmentId, spentOn])
+  @@map("expenses")
+}
+
+enum Every {
+  WEEK
+  MONTH
+  QUARTER
+  YEAR
+}
+
+model RecurringExpense {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  amount         Decimal      @db.Decimal(18, 2)
+  every          Every
+  nextOn         DateTime     @map("next_on") @db.Date
+  /// Day of the month it started on, so the 31st comes back after February.
+  anchorDay      Int          @map("anchor_day")
+  categoryId     String       @map("category_id") @db.Uuid
+  departmentId   String       @map("department_id") @db.Uuid
+  vendorId       String?      @map("vendor_id") @db.Uuid
+  status         RecordStatus @default(ACTIVE)
+  createdById    String?      @map("created_by_id") @db.Uuid
+  createdBy      String       @map("created_by")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  category     ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  department   Department      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  vendor       Vendor?         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  expenses     Expense[]
+
+  @@index([status, nextOn])
+  @@map("recurring_expenses")
+}
+
+model PettyCashBox {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  branchId       String       @map("branch_id") @db.Uuid
+  keeper         String
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation     @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch       Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  entries      PettyCashEntry[]
+
+  @@map("petty_cash_boxes")
+}
+
+/// Money in is positive, money out is negative. The balance is their sum. Never edited.
+model PettyCashEntry {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  boxId     String   @map("box_id") @db.Uuid
+  amount    Decimal  @db.Decimal(18, 2)
+  text      String
+  expenseId String?  @map("expense_id") @db.Uuid
+  byName    String   @map("by_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  box     PettyCashBox @relation(fields: [boxId], references: [id], onDelete: Restrict)
+  expense Expense?     @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+
+  @@index([boxId, createdAt])
+  @@map("petty_cash_entries")
+}

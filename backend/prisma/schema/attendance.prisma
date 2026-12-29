@@ -1,0 +1,138 @@
+enum CardTechnology {
+  NTAG215
+  DESFIRE_EV2
+  DESFIRE_EV3
+}
+
+enum CardStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+/// One card given to one person. Giving the same card to someone else later is a new row, so history stays true.
+/// Database rules: a card number has one live holder, and a person has one live card.
+model Card {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organisationId String         @map("organisation_id") @db.Uuid
+  employeeId     String         @map("employee_id") @db.Uuid
+  uid            String
+  technology     CardTechnology
+  status         CardStatus     @default(ACTIVE)
+  /// Why it was suspended or revoked, in the person's own words.
+  statusReason   String?        @map("status_reason")
+  simulated      Boolean        @default(false)
+  validUntil     DateTime?      @map("valid_until") @db.Timestamptz(3)
+  registeredAt   DateTime       @map("registered_at") @db.Timestamptz(3)
+  registeredBy   String         @map("registered_by")
+  registeredIn   String?        @map("registered_in")
+  endedAt        DateTime?      @map("ended_at") @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([organisationId, status])
+  @@index([employeeId])
+  @@index([uid])
+  @@map("cards")
+}
+
+/// Working hours. Times are the office's own clock.
+model Shift {
+  id                   String       @id @default(uuid(7)) @db.Uuid
+  organisationId       String       @map("organisation_id") @db.Uuid
+  name                 String
+  code                 String
+  start                String
+  end                  String
+  breakMinutes         Int          @default(60) @map("break_minutes")
+  days                 Int[]
+  lateAfterMinutes     Int          @default(10) @map("late_after_minutes")
+  earlyBeforeMinutes   Int          @default(10) @map("early_before_minutes")
+  overtimeAfterMinutes Int          @default(30) @map("overtime_after_minutes")
+  status               RecordStatus @default(ACTIVE)
+  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  employees    Employee[]
+
+  @@unique([organisationId, code])
+  @@map("shifts")
+}
+
+model AttendanceRule {
+  branchId            String   @id @map("branch_id") @db.Uuid
+  repeatTapSeconds    Int      @default(60) @map("repeat_tap_seconds")
+  forgottenAfterHours Int      @default(16) @map("forgotten_after_hours")
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@map("attendance_rules")
+}
+
+enum Punch {
+  IN
+  OUT
+  BREAK_START
+  BREAK_END
+}
+
+/// What happened, as the office recorded it. A trigger refuses every change. Mistakes are put right with a correction.
+model AttendanceEntry {
+  id         String   @id @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  serverId   String?  @map("server_id") @db.Uuid
+  cardId     String?  @map("card_id") @db.Uuid
+  punch      Punch
+  at         DateTime @db.Timestamptz(3)
+  workDay    DateTime @map("work_day") @db.Date
+  method     String
+  device     String?
+  byName     String?  @map("by_name")
+  note       String?
+  simulated  Boolean  @default(false)
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  branch   Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, workDay])
+  @@index([branchId, workDay])
+  @@map("attendance_entries")
+}
+
+enum CorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Adds a missing entry, or leaves a wrong one out of the totals. The original entry is never touched.
+model AttendanceCorrection {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  employeeId    String           @map("employee_id") @db.Uuid
+  workDay       DateTime         @map("work_day") @db.Date
+  /// Set when leaving out an existing entry.
+  entryId       String?          @map("entry_id") @db.Uuid
+  /// Set when adding a missing one.
+  punch         Punch?
+  at            DateTime?        @db.Timestamptz(3)
+  reason        String
+  status        CorrectionStatus @default(PENDING)
+  requestedById String           @map("requested_by_id") @db.Uuid
+  requestedBy   String           @map("requested_by")
+  decidedBy     String?          @map("decided_by")
+  decidedAt     DateTime?        @map("decided_at") @db.Timestamptz(3)
+  decisionNote  String?          @map("decision_note")
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, workDay])
+  @@index([status, createdAt])
+  @@map("attendance_corrections")
+}

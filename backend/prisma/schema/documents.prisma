@@ -1,0 +1,112 @@
+model Folder {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  parentId       String?  @map("parent_id") @db.Uuid
+  name           String
+  /// Limits the folder to one department, or to one employee and HR.
+  departmentId   String?  @map("department_id") @db.Uuid
+  employeeId     String?  @unique @map("employee_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  parent       Folder?      @relation("FolderTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children     Folder[]     @relation("FolderTree")
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  employee     Employee?    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  documents    Document[]
+
+  @@index([organisationId, parentId])
+  @@map("folders")
+}
+
+enum DocumentClass {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  RESTRICTED
+}
+
+enum DocumentStatus {
+  /// Seen only by its owner and the people checking it.
+  WAITING
+  REJECTED
+  ACTIVE
+  ARCHIVED
+}
+
+model Document {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organisationId String         @map("organisation_id") @db.Uuid
+  folderId       String         @map("folder_id") @db.Uuid
+  title          String
+  category       String?
+  classification DocumentClass  @default(INTERNAL)
+  status         DocumentStatus @default(ACTIVE)
+  expiresOn      DateTime?      @map("expires_on") @db.Date
+  /// The expiry date people were last reminded about.
+  remindedFor    DateTime?      @map("reminded_for") @db.Date
+  ownerId        String?        @map("owner_id") @db.Uuid
+  ownerName      String         @map("owner_name")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation      @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  folder       Folder            @relation(fields: [folderId], references: [id], onDelete: Restrict)
+  owner        User?             @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  versions     DocumentVersion[]
+  shares       DocumentShare[]
+  downloads    DocumentOpen[]
+
+  @@index([folderId, status])
+  @@index([status, expiresOn])
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  number     Int
+  name       String
+  type       String
+  size       Int
+  key        String   @unique
+  note       String?
+  byName     String   @map("by_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([documentId, number])
+  @@map("document_versions")
+}
+
+/// One extra person or department that may open a document.
+model DocumentShare {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  documentId   String   @map("document_id") @db.Uuid
+  userId       String?  @map("user_id") @db.Uuid
+  departmentId String?  @map("department_id") @db.Uuid
+  byName       String   @map("by_name")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  document   Document    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user       User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, userId, departmentId])
+  @@map("document_shares")
+}
+
+model DocumentOpen {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  version    Int
+  userId     String?  @map("user_id") @db.Uuid
+  byName     String   @map("by_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([documentId, createdAt])
+  @@map("document_opens")
+}

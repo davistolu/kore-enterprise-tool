@@ -1,0 +1,164 @@
+enum OfficeServerStatus {
+  WAITING
+  ACTIVE
+  REVOKED
+}
+
+/// The computer at an office that runs attendance, cards and doors. One live server per branch.
+model OfficeServer {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  organisationId   String             @map("organisation_id") @db.Uuid
+  branchId         String             @map("branch_id") @db.Uuid
+  name             String
+  status           OfficeServerStatus @default(WAITING)
+  /// The server makes its own key pair. Only the public half is ever known here.
+  publicKey        String?            @map("public_key")
+  /// Accepted alongside the current key until the server first connects with it.
+  nextPublicKey    String?            @map("next_public_key")
+  keyChangedAt     DateTime?          @map("key_changed_at") @db.Timestamptz(3)
+  pairingHash      String?            @unique @map("pairing_hash")
+  pairingExpiresAt DateTime?          @map("pairing_expires_at") @db.Timestamptz(3)
+  hostName         String?            @map("host_name")
+  version          String?
+  pairedAt         DateTime?          @map("paired_at") @db.Timestamptz(3)
+  revokedAt        DateTime?          @map("revoked_at") @db.Timestamptz(3)
+  lastSeenAt       DateTime?          @map("last_seen_at") @db.Timestamptz(3)
+  lastEventAt      DateTime?          @map("last_event_at") @db.Timestamptz(3)
+  /// Highest change number given out, and the highest this server has confirmed saving.
+  lastSeq          Int                @default(0) @map("last_seq")
+  appliedSeq       Int                @default(0) @map("applied_seq")
+  appliedAt        DateTime?          @map("applied_at") @db.Timestamptz(3)
+  /// Latest health report, shown as it arrived.
+  health           Json?
+  /// What needs a person's attention now, and since when. Kept so each problem is reported once.
+  alerts           Json               @default("[]")
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch       Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  records      OfficeRecord[]
+  events       OfficeInbox[]
+  commands     OfficeCommand[]
+  devices      Device[]
+
+  @@index([organisationId, status])
+  @@index([branchId])
+  @@map("office_servers")
+}
+
+/// The latest version of each record an office should hold. `seq` orders them, so a server asks for
+/// "everything after 4120". `data` is null when the office should forget the record.
+model OfficeRecord {
+  serverId  String   @map("server_id") @db.Uuid
+  kind      String
+  recordId  String   @map("record_id") @db.Uuid
+  seq       Int
+  data      Json?
+  changedAt DateTime @default(now()) @map("changed_at") @db.Timestamptz(3)
+
+  server OfficeServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@id([serverId, kind, recordId])
+  @@unique([serverId, seq])
+  @@index([kind, recordId])
+  @@map("office_records")
+}
+
+enum InboxStatus {
+  DONE
+  /// Saved, but it clashes with something here. Waits for a person to decide.
+  PROBLEM
+  RESOLVED
+}
+
+/// Every event an office has sent, exactly as it arrived. The office chooses the ID, so a repeat is recognised.
+model OfficeInbox {
+  id         String      @id @db.Uuid
+  serverId   String      @map("server_id") @db.Uuid
+  kind       String
+  occurredAt DateTime    @map("occurred_at") @db.Timestamptz(3)
+  receivedAt DateTime    @default(now()) @map("received_at") @db.Timestamptz(3)
+  data       Json
+  status     InboxStatus @default(DONE)
+  problem    String?
+  resolution String?
+  resolvedBy String?     @map("resolved_by")
+  resolvedAt DateTime?   @map("resolved_at") @db.Timestamptz(3)
+
+  server OfficeServer @relation(fields: [serverId], references: [id], onDelete: Restrict)
+
+  @@index([serverId, receivedAt(sort: Desc)])
+  @@index([status, receivedAt])
+  @@index([kind, occurredAt])
+  @@map("office_inbox")
+}
+
+enum OfficeCommandStatus {
+  QUEUED
+  DONE
+  FAILED
+  EXPIRED
+}
+
+model OfficeCommand {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  serverId    String              @map("server_id") @db.Uuid
+  name        String
+  args        Json
+  status      OfficeCommandStatus @default(QUEUED)
+  detail      String?
+  requestedBy String              @map("requested_by")
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime            @map("expires_at") @db.Timestamptz(3)
+  finishedAt  DateTime?           @map("finished_at") @db.Timestamptz(3)
+
+  server OfficeServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@index([serverId, status])
+  @@map("office_commands")
+}
+
+enum DevicePurpose {
+  NONE
+  ATTENDANCE
+  BREAK
+  REGISTRATION
+  DOOR
+  PRINTING
+}
+
+/// A reader, printer or door controller at an office. The Device Bridge finds it; people here say what it is for.
+model Device {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  serverId     String        @map("server_id") @db.Uuid
+  /// The bridge's own name for it, which stays the same across restarts.
+  key          String
+  name         String
+  kind         String
+  adapter      String
+  capabilities String[]
+  simulated    Boolean
+  state        String
+  detail       String?
+  stateAt      DateTime      @map("state_at") @db.Timestamptz(3)
+  purpose      DevicePurpose @default(NONE)
+  locationId   String?       @map("location_id") @db.Uuid
+  enabled      Boolean       @default(true)
+  /// Door controllers only: the last access list it was given, and the newest change that list includes.
+  listUpTo     Int?          @map("list_up_to")
+  listEntries  Int?          @map("list_entries")
+  listOk       Boolean?      @map("list_ok")
+  listDetail   String?       @map("list_detail")
+  listAt       DateTime?     @map("list_at") @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  server    OfficeServer @relation(fields: [serverId], references: [id], onDelete: Restrict)
+  location  Location?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  doors     Door[]
+  printJobs PrintJob[]
+
+  @@unique([serverId, key])
+  @@map("devices")
+}

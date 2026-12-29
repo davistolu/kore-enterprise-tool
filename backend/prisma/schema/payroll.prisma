@@ -1,0 +1,149 @@
+enum PayKind {
+  EARNING
+  DEDUCTION
+}
+
+enum PayCalculation {
+  FIXED
+  PERCENT_OF_BASIC
+}
+
+/// A named part of pay, such as Housing or Pension.
+model SalaryComponent {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organisationId String         @map("organisation_id") @db.Uuid
+  name           String
+  code           String
+  kind           PayKind
+  calculation    PayCalculation
+  /// Naira or percent, used unless the employee has their own figure.
+  usual          Decimal        @db.Decimal(18, 2)
+  /// Added to everyone who has a salary set up.
+  forEveryone    Boolean        @default(false) @map("for_everyone")
+  status         RecordStatus   @default(ACTIVE)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  items        SalaryItem[]
+
+  @@unique([organisationId, code])
+  @@map("salary_components")
+}
+
+/// One row per change of salary, so past pay can always be explained.
+model Salary {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  employeeId    String   @map("employee_id") @db.Uuid
+  basic         Decimal  @db.Decimal(18, 2)
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  bankName      String?  @map("bank_name")
+  bankAccount   String?  @map("bank_account")
+  accountName   String?  @map("account_name")
+  reason        String?
+  byName        String   @map("by_name")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  items    SalaryItem[]
+
+  @@index([employeeId, effectiveFrom])
+  @@map("salaries")
+}
+
+model SalaryItem {
+  salaryId    String  @map("salary_id") @db.Uuid
+  componentId String  @map("component_id") @db.Uuid
+  amount      Decimal @db.Decimal(18, 2)
+
+  salary    Salary          @relation(fields: [salaryId], references: [id], onDelete: Cascade)
+  component SalaryComponent @relation(fields: [componentId], references: [id], onDelete: Restrict)
+
+  @@id([salaryId, componentId])
+  @@map("salary_items")
+}
+
+enum PayrollStatus {
+  DRAFT
+  WAITING
+  APPROVED
+  PAID
+}
+
+model PayrollRun {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organisationId String        @map("organisation_id") @db.Uuid
+  year           Int
+  month          Int
+  status         PayrollStatus @default(DRAFT)
+  /// Set whenever payslips are worked out again.
+  calculatedAt   DateTime?     @map("calculated_at") @db.Timestamptz(3)
+  createdById    String?       @map("created_by_id") @db.Uuid
+  createdBy      String        @map("created_by")
+  paidOn         DateTime?     @map("paid_on") @db.Date
+  paidBy         String?       @map("paid_by")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  extras       PayExtra[]
+  payslips     Payslip[]
+
+  @@unique([organisationId, year, month])
+  @@map("payroll_runs")
+}
+
+/// A one-off bonus or deduction for one month.
+model PayExtra {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  runId      String   @map("run_id") @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  kind       PayKind
+  name       String
+  amount     Decimal  @db.Decimal(18, 2)
+  byName     String   @map("by_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  run      PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee Employee   @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@map("pay_extras")
+}
+
+/// Names and figures are copied in, so a payslip never changes after it is issued.
+model Payslip {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  runId       String  @map("run_id") @db.Uuid
+  employeeId  String  @map("employee_id") @db.Uuid
+  name        String
+  staffNumber String  @map("staff_number")
+  department  String
+  position    String?
+  basic       Decimal @db.Decimal(18, 2)
+  gross       Decimal @db.Decimal(18, 2)
+  deductions  Decimal @db.Decimal(18, 2)
+  net         Decimal @db.Decimal(18, 2)
+  bankName    String? @map("bank_name")
+  bankAccount String? @map("bank_account")
+  accountName String? @map("account_name")
+
+  run      PayrollRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  lines    PayslipLine[]
+
+  @@unique([runId, employeeId])
+  @@map("payslips")
+}
+
+model PayslipLine {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  payslipId String  @map("payslip_id") @db.Uuid
+  order     Int
+  kind      PayKind
+  name      String
+  amount    Decimal @db.Decimal(18, 2)
+
+  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  @@map("payslip_lines")
+}

@@ -1,0 +1,104 @@
+enum AnnouncementKind {
+  NEWS
+  POLICY
+}
+
+model Announcement {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organisationId String           @map("organisation_id") @db.Uuid
+  kind           AnnouncementKind @default(NEWS)
+  title          String
+  body           String
+  /// Both empty means everyone.
+  branchId       String?          @map("branch_id") @db.Uuid
+  departmentId   String?          @map("department_id") @db.Uuid
+  mustConfirm    Boolean          @default(false) @map("must_confirm")
+  byId           String?          @map("by_id") @db.Uuid
+  byName         String           @map("by_name")
+  endsOn         DateTime?        @map("ends_on") @db.Date
+  status         RecordStatus     @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation       @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch       Branch?            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department   Department?        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  reads        AnnouncementRead[]
+
+  @@index([organisationId, status, createdAt])
+  @@map("announcements")
+}
+
+model AnnouncementRead {
+  announcementId String    @map("announcement_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  readAt         DateTime  @default(now()) @map("read_at") @db.Timestamptz(3)
+  confirmedAt    DateTime? @map("confirmed_at") @db.Timestamptz(3)
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, userId])
+  @@map("announcement_reads")
+}
+
+enum CalendarKind {
+  EVENT
+  MEETING
+}
+
+/// Events are for a whole audience. Meetings are seen only by the people invited.
+model CalendarEntry {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  kind           CalendarKind
+  title          String
+  detail         String?
+  place          String?
+  startsAt       DateTime     @map("starts_at") @db.Timestamptz(3)
+  endsAt         DateTime     @map("ends_at") @db.Timestamptz(3)
+  branchId       String?      @map("branch_id") @db.Uuid
+  departmentId   String?      @map("department_id") @db.Uuid
+  byId           String?      @map("by_id") @db.Uuid
+  byName         String       @map("by_name")
+  cancelledAt    DateTime?    @map("cancelled_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch       Branch?         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department   Department?     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  guests       CalendarGuest[]
+
+  @@index([organisationId, startsAt])
+  @@map("calendar_entries")
+}
+
+model CalendarGuest {
+  entryId String   @map("entry_id") @db.Uuid
+  userId  String   @map("user_id") @db.Uuid
+  coming  Boolean?
+
+  entry CalendarEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([entryId, userId])
+  @@map("calendar_guests")
+}
+
+/// The internal guide book.
+model Article {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  title          String
+  topic          String
+  body           String
+  byName         String       @map("by_name")
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+
+  @@index([organisationId, topic])
+  @@map("articles")
+}

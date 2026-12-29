@@ -1,0 +1,169 @@
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  organisationId    String     @map("organisation_id") @db.Uuid
+  email             String     @unique
+  firstName         String     @map("first_name")
+  lastName          String     @map("last_name")
+  phone             String?
+  passwordHash      String?    @map("password_hash")
+  status            UserStatus @default(INVITED)
+  suspendedReason   String?    @map("suspended_reason")
+  branchId          String?    @map("branch_id") @db.Uuid
+  departmentId      String?    @map("department_id") @db.Uuid
+  failedSignIns     Int        @default(0) @map("failed_sign_ins")
+  lockedUntil       DateTime?  @map("locked_until") @db.Timestamptz(3)
+  lastSignInAt      DateTime?  @map("last_sign_in_at") @db.Timestamptz(3)
+  passwordChangedAt DateTime?  @map("password_changed_at") @db.Timestamptz(3)
+  mfaEnabled        Boolean    @default(false) @map("mfa_enabled")
+  /// Encrypted with ENCRYPTION_KEY. Never returned by the API.
+  mfaSecret         String?    @map("mfa_secret")
+  /// Last accepted code step, so one code can't be used twice.
+  mfaLastStep       Int?       @map("mfa_last_step")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation      Organisation       @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch            Branch?            @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  department        Department?        @relation("DepartmentMembers", fields: [departmentId], references: [id], onDelete: SetNull)
+  headOf            Department[]       @relation("DepartmentHead")
+  roles             UserRole[]         @relation("UserRoles")
+  rolesAssigned     UserRole[]         @relation("RolesAssignedBy")
+  sessions          Session[]
+  tokens            UserToken[]
+  notifications     Notification[]
+  employee          Employee?
+  approvalSteps     ApprovalStep[]     @relation("StepUser")
+  interviews        Interviewer[]
+  reviewsToWrite    Review[]
+  expenses          Expense[]
+  purchaseRequests  PurchaseRequest[]
+  documents         Document[]
+  documentShares    DocumentShare[]
+  announcementReads AnnouncementRead[]
+  invitations       CalendarGuest[]
+  tasks             Task[]             @relation("TaskAssignee")
+  tasksCreated      Task[]             @relation("TaskCreator")
+
+  @@index([organisationId, status])
+  @@index([departmentId])
+  @@index([branchId])
+  @@map("users")
+}
+
+model Session {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  tokenHash     String    @unique @map("token_hash")
+  /// False while a two-step code is still needed. Such a session can only finish signing in.
+  verified      Boolean   @default(true)
+  ip            String?
+  userAgent     String?   @map("user_agent")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt    DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedReason String?   @map("revoked_reason")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("sessions")
+}
+
+enum UserTokenKind {
+  ACTIVATION
+  PASSWORD_RESET
+}
+
+model UserToken {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  kind      UserTokenKind
+  tokenHash String        @unique @map("token_hash")
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?     @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+  @@map("user_tokens")
+}
+
+model Role {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  key            String
+  name           String
+  description    String?
+  /// Super Administrator: holds every permission and can't be edited or removed.
+  isLocked       Boolean  @default(false) @map("is_locked")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation   Organisation       @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  permissions    RolePermission[]
+  users          UserRole[]
+  ruleRequesters ApprovalRule[]     @relation("RuleRequester")
+  ruleSteps      ApprovalRuleStep[] @relation("RuleStep")
+  approvalSteps  ApprovalStep[]     @relation("StepRole")
+
+  @@unique([organisationId, key])
+  @@unique([organisationId, name])
+  @@map("roles")
+}
+
+/// The catalogue is defined in code and copied here at start-up, so foreign keys hold.
+model Permission {
+  key         String  @id
+  module      String
+  label       String
+  description String?
+  sensitive   Boolean @default(false)
+  scoped      Boolean @default(false)
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+/// Ordered from narrowest to widest.
+enum AccessScope {
+  OWN
+  DEPARTMENT
+  BRANCH
+  ALL
+}
+
+model RolePermission {
+  roleId        String      @map("role_id") @db.Uuid
+  permissionKey String      @map("permission_key")
+  scope         AccessScope @default(ALL)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionKey], references: [key], onDelete: Cascade)
+
+  @@id([roleId, permissionKey])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId       String   @map("user_id") @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  assignedById String?  @map("assigned_by_id") @db.Uuid
+  assignedAt   DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
+
+  user       User  @relation("UserRoles", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role  @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  assignedBy User? @relation("RolesAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}

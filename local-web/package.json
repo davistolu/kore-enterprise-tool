@@ -1,0 +1,43 @@
+{
+  "name": "local-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src",
+    "dev:simulated": "vite"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^5",
+    "@kore/contracts": "workspace:*",
+    "@kore/ui": "workspace:*",
+    "@tanstack/react-query": "^5.108.11",
+    "lucide-react": "^1.96.0",
+    "radix-ui": "^1.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.94.0",
+    "react-router": "^7",
+    "sonner": "^2.0.8",
+    "zod": "^4.6.7",
+    "zustand": "^5"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5",
+    "eslint": "^9",
+    "eslint-plugin-react-hooks": "^7",
+    "globals": "^16",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9",
+    "typescript-eslint": "^8",
+    "vite": "^7"
+  }
+}

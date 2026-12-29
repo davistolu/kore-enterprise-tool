@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+**/.local
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+**/*.tsbuildinfo
+**/coverage
+**/src/generated
+docs
+installer
+local-api
+local-web
+device-bridge

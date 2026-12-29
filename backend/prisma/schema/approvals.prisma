@@ -1,0 +1,149 @@
+/// A file belonging to any record. The record's own module decides who may open it.
+model Attachment {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  /// Kind of record, such as "expense". Only kinds registered in code are accepted.
+  subject        String
+  subjectId      String   @map("subject_id") @db.Uuid
+  label          String?
+  name           String
+  type           String
+  size           Int
+  key            String   @unique
+  byId           String?  @map("by_id") @db.Uuid
+  byName         String   @map("by_name")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+
+  @@index([subject, subjectId])
+  @@map("attachments")
+}
+
+/// Running numbers such as EXP-0012. Only ever goes up.
+model NumberSeries {
+  organisationId String @map("organisation_id") @db.Uuid
+  key            String
+  last           Int    @default(0)
+
+  @@id([organisationId, key])
+  @@map("number_series")
+}
+
+enum ApprovalKind {
+  VACANCY
+  OFFER
+  EXPENSE
+  PURCHASE
+  PAYROLL
+  DOCUMENT
+}
+
+enum ApproverKind {
+  MANAGER
+  DEPARTMENT_HEAD
+  ROLE
+}
+
+/// Who must agree, and when this rule applies. The most specific matching rule wins.
+model ApprovalRule {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  organisationId  String       @map("organisation_id") @db.Uuid
+  kind            ApprovalKind
+  name            String
+  minAmount       Decimal?     @map("min_amount") @db.Decimal(18, 2)
+  departmentId    String?      @map("department_id") @db.Uuid
+  categoryId      String?      @map("category_id") @db.Uuid
+  requesterRoleId String?      @map("requester_role_id") @db.Uuid
+  status          RecordStatus @default(ACTIVE)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation  Organisation       @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  department    Department?        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  category      ExpenseCategory?   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  requesterRole Role?              @relation("RuleRequester", fields: [requesterRoleId], references: [id], onDelete: Restrict)
+  steps         ApprovalRuleStep[]
+
+  @@index([organisationId, kind])
+  @@map("approval_rules")
+}
+
+model ApprovalRuleStep {
+  id       String       @id @default(uuid(7)) @db.Uuid
+  ruleId   String       @map("rule_id") @db.Uuid
+  order    Int
+  approver ApproverKind
+  roleId   String?      @map("role_id") @db.Uuid
+
+  rule ApprovalRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  role Role?        @relation("RuleStep", fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([ruleId, order])
+  @@map("approval_rule_steps")
+}
+
+enum ApprovalStatus {
+  WAITING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// One trip through the chain. The steps are copied from the rule, so later rule changes don't touch it.
+model Approval {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organisationId String         @map("organisation_id") @db.Uuid
+  kind           ApprovalKind
+  subjectId      String         @map("subject_id") @db.Uuid
+  title          String
+  detail         String?
+  amount         Decimal?       @db.Decimal(18, 2)
+  link           String
+  requestedById  String?        @map("requested_by_id") @db.Uuid
+  requestedBy    String         @map("requested_by")
+  status         ApprovalStatus @default(WAITING)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt     DateTime?      @map("finished_at") @db.Timestamptz(3)
+
+  organisation Organisation   @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  steps        ApprovalStep[]
+
+  @@index([subjectId])
+  @@index([organisationId, status])
+  @@map("approvals")
+}
+
+enum ApprovalStepStatus {
+  COMING
+  WAITING
+  APPROVED
+  REJECTED
+  SKIPPED
+}
+
+model ApprovalStep {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  approvalId  String             @map("approval_id") @db.Uuid
+  order       Int
+  label       String
+  /// Either one named person, or anyone holding a role.
+  userId      String?            @map("user_id") @db.Uuid
+  roleId      String?            @map("role_id") @db.Uuid
+  status      ApprovalStepStatus @default(COMING)
+  decidedById String?            @map("decided_by_id") @db.Uuid
+  decidedBy   String?            @map("decided_by")
+  decidedAt   DateTime?          @map("decided_at") @db.Timestamptz(3)
+  note        String?
+  /// When people were last reminded.
+  remindedAt  DateTime?          @map("reminded_at") @db.Timestamptz(3)
+  waitingFrom DateTime?          @map("waiting_from") @db.Timestamptz(3)
+
+  approval Approval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  role     Role?    @relation("StepRole", fields: [roleId], references: [id], onDelete: Restrict)
+  user     User?    @relation("StepUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([approvalId, order])
+  @@index([status])
+  @@map("approval_steps")
+}

@@ -1,0 +1,34 @@
+{
+  "name": "local-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "start": "node dist/office-server.cjs",
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src test",
+    "test": "vitest run",
+    "dev:simulated": "tsx watch src/main.ts"
+  },
+  "dependencies": {
+    "@kore/contracts": "workspace:*",
+    "@kore/link": "workspace:*",
+    "express": "^5.1.0",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "@types/express": "^5",
+    "@types/node": "^22",
+    "@types/ws": "^8",
+    "esbuild": "*",
+    "eslint": "^9",
+    "tsx": "^4.19.0",
+    "typescript": "~5.9",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^3"
+  }
+}

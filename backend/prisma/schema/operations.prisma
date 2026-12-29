@@ -1,0 +1,123 @@
+enum TaskKind {
+  TASK
+  REQUEST
+  MAINTENANCE
+  INCIDENT
+}
+
+enum TaskPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  TO_DO
+  DOING
+  DONE
+  CANCELLED
+}
+
+model Task {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  number         String
+  kind           TaskKind     @default(TASK)
+  title          String
+  detail         String?
+  priority       TaskPriority @default(NORMAL)
+  status         TaskStatus   @default(TO_DO)
+  departmentId   String       @map("department_id") @db.Uuid
+  assigneeId     String?      @map("assignee_id") @db.Uuid
+  branchId       String?      @map("branch_id") @db.Uuid
+  assetId        String?      @map("asset_id") @db.Uuid
+  /// The person a joining or leaving task is about.
+  aboutId        String?      @map("about_id") @db.Uuid
+  dueOn          DateTime?    @map("due_on") @db.Date
+  escalatedAt    DateTime?    @map("escalated_at") @db.Timestamptz(3)
+  createdById    String?      @map("created_by_id") @db.Uuid
+  createdBy      String       @map("created_by")
+  finishedAt     DateTime?    @map("finished_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation  @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  department   Department    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  assignee     User?         @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  creator      User?         @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  branch       Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  asset        Asset?        @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  about        Employee?     @relation(fields: [aboutId], references: [id], onDelete: SetNull)
+  checks       TaskCheck[]
+  comments     TaskComment[]
+
+  @@unique([organisationId, number])
+  @@index([organisationId, status, dueOn])
+  @@index([assigneeId, status])
+  @@map("tasks")
+}
+
+model TaskCheck {
+  id     String    @id @default(uuid(7)) @db.Uuid
+  taskId String    @map("task_id") @db.Uuid
+  order  Int
+  text   String
+  doneBy String?   @map("done_by")
+  doneAt DateTime? @map("done_at") @db.Timestamptz(3)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("task_checks")
+}
+
+model TaskComment {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  text      String
+  byName    String   @map("by_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@map("task_comments")
+}
+
+enum ChecklistUse {
+  JOINING
+  LEAVING
+  REPEATING
+}
+
+/// A set of steps that becomes a task when someone joins or leaves, or every so often.
+model Checklist {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  use            ChecklistUse
+  departmentId   String       @map("department_id") @db.Uuid
+  every          Every?
+  nextOn         DateTime?    @map("next_on") @db.Date
+  daysToFinish   Int          @default(3) @map("days_to_finish")
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  department   Department      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  steps        ChecklistStep[]
+
+  @@map("checklists")
+}
+
+model ChecklistStep {
+  id          String @id @default(uuid(7)) @db.Uuid
+  checklistId String @map("checklist_id") @db.Uuid
+  order       Int
+  text        String
+
+  checklist Checklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+
+  @@map("checklist_steps")
+}

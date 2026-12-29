@@ -1,0 +1,149 @@
+model AssetCategory {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  code           String
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  assets       Asset[]
+
+  @@unique([organisationId, code])
+  @@map("asset_categories")
+}
+
+enum AssetStatus {
+  AVAILABLE
+  ASSIGNED
+  IN_REPAIR
+  LOST
+  DISPOSED
+}
+
+enum AssetCondition {
+  NEW
+  GOOD
+  FAIR
+  POOR
+  BROKEN
+}
+
+model Asset {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organisationId String         @map("organisation_id") @db.Uuid
+  tag            String
+  name           String
+  categoryId     String         @map("category_id") @db.Uuid
+  serial         String?
+  vendorId       String?        @map("vendor_id") @db.Uuid
+  boughtOn       DateTime?      @map("bought_on") @db.Date
+  value          Decimal?       @db.Decimal(18, 2)
+  warrantyUntil  DateTime?      @map("warranty_until") @db.Date
+  condition      AssetCondition @default(GOOD)
+  status         AssetStatus    @default(AVAILABLE)
+  branchId       String         @map("branch_id") @db.Uuid
+  locationId     String?        @map("location_id") @db.Uuid
+  employeeId     String?        @map("employee_id") @db.Uuid
+  departmentId   String?        @map("department_id") @db.Uuid
+  note           String?
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation  @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  category     AssetCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  vendor       Vendor?       @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  branch       Branch        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  location     Location?     @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  employee     Employee?     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  department   Department?   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  events       AssetEvent[]
+  vehicle      Vehicle?
+  tasks        Task[]
+
+  @@unique([organisationId, tag])
+  @@index([organisationId, status])
+  @@index([employeeId])
+  @@map("assets")
+}
+
+enum AssetEventKind {
+  ADDED
+  GIVEN
+  RETURNED
+  MOVED
+  DAMAGED
+  REPAIR_STARTED
+  REPAIR_DONE
+  LOST
+  FOUND
+  DISPOSED
+}
+
+/// Everything that happened to an asset, in order. Never edited.
+model AssetEvent {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  assetId   String         @map("asset_id") @db.Uuid
+  kind      AssetEventKind
+  text      String
+  note      String?
+  cost      Decimal?       @db.Decimal(18, 2)
+  byName    String         @map("by_name")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([assetId, createdAt])
+  @@map("asset_events")
+}
+
+model Vehicle {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  organisationId  String       @map("organisation_id") @db.Uuid
+  assetId         String?      @unique @map("asset_id") @db.Uuid
+  name            String
+  plate           String
+  kind            String?
+  driverId        String?      @map("driver_id") @db.Uuid
+  odometer        Int          @default(0)
+  licenceUntil    DateTime?    @map("licence_until") @db.Date
+  insuranceUntil  DateTime?    @map("insurance_until") @db.Date
+  roadworthyUntil DateTime?    @map("roadworthy_until") @db.Date
+  remindedOn      DateTime?    @map("reminded_on") @db.Date
+  status          RecordStatus @default(ACTIVE)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  asset        Asset?       @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  driver       Employee?    @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  logs         VehicleLog[]
+
+  @@unique([organisationId, plate])
+  @@map("vehicles")
+}
+
+enum VehicleLogKind {
+  TRIP
+  FUEL
+  SERVICE
+  FAULT
+}
+
+model VehicleLog {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  vehicleId String         @map("vehicle_id") @db.Uuid
+  kind      VehicleLogKind
+  on        DateTime       @db.Date
+  text      String
+  odometer  Int?
+  cost      Decimal?       @db.Decimal(18, 2)
+  byName    String         @map("by_name")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, on])
+  @@map("vehicle_logs")
+}

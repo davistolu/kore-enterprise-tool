@@ -1,0 +1,89 @@
+model StockItem {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  code           String
+  category       String?
+  unit           String       @default("piece")
+  /// Everyone who manages stock is told when the total falls to this.
+  lowAt          Decimal      @default(0) @map("low_at") @db.Decimal(14, 2)
+  /// Average price paid, updated each time stock comes in.
+  cost           Decimal      @default(0) @db.Decimal(18, 2)
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  levels       StockLevel[]
+  movements    StockMovement[]
+
+  @@unique([organisationId, code])
+  @@map("stock_items")
+}
+
+model StockStore {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  code           String
+  branchId       String       @map("branch_id") @db.Uuid
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch       Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  levels       StockLevel[]
+  movements    StockMovement[]
+
+  @@unique([organisationId, code])
+  @@map("stock_stores")
+}
+
+/// Always equal to the sum of that item's movements in that store. Changed only together with a movement.
+model StockLevel {
+  itemId   String  @map("item_id") @db.Uuid
+  storeId  String  @map("store_id") @db.Uuid
+  quantity Decimal @db.Decimal(14, 2)
+
+  item  StockItem  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  store StockStore @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@id([itemId, storeId])
+  @@map("stock_levels")
+}
+
+enum StockMovementKind {
+  RECEIVED
+  ISSUED
+  RETURNED
+  MOVED_OUT
+  MOVED_IN
+  COUNTED
+}
+
+/// Never edited. A mistake gets a second movement.
+model StockMovement {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  itemId       String            @map("item_id") @db.Uuid
+  storeId      String            @map("store_id") @db.Uuid
+  kind         StockMovementKind
+  /// Below zero when stock leaves.
+  quantity     Decimal           @db.Decimal(14, 2)
+  after        Decimal           @db.Decimal(14, 2)
+  unitCost     Decimal?          @map("unit_cost") @db.Decimal(18, 2)
+  employeeId   String?           @map("employee_id") @db.Uuid
+  departmentId String?           @map("department_id") @db.Uuid
+  note         String?
+  byName       String            @map("by_name")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  item       StockItem   @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  store      StockStore  @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  employee   Employee?   @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  @@index([itemId, createdAt])
+  @@index([storeId, createdAt])
+  @@map("stock_movements")
+}

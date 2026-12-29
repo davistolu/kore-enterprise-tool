@@ -1,0 +1,247 @@
+model Organisation {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  name         String
+  legalName    String?  @map("legal_name")
+  email        String?
+  phone        String?
+  website      String?
+  address      String?
+  city         String?
+  country      String   @default("Nigeria")
+  currency     String   @default("NGN") @db.Char(3)
+  timezone     String   @default("Africa/Lagos")
+  supportEmail String?  @map("support_email")
+  /// Staff numbers look like KOR-0042. The counter only goes up, so a number is never given twice.
+  staffPrefix  String   @default("KOR") @map("staff_prefix")
+  lastStaffNo  Int      @default(0) @map("last_staff_no")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  companies         Company[]
+  branches          Branch[]
+  locations         Location[]
+  departments       Department[]
+  positions         Position[]
+  users             User[]
+  roles             Role[]
+  auditLogs         AuditLog[]
+  employees         Employee[]
+  shifts            Shift[]
+  leaveTypes        LeaveType[]
+  holidays          PublicHoliday[]
+  offices           OfficeServer[]
+  doors             Door[]
+  accessZones       AccessZone[]
+  accessHours       AccessHours[]
+  accessRules       AccessRule[]
+  attachments       Attachment[]
+  approvalRules     ApprovalRule[]
+  approvals         Approval[]
+  recruitmentStages RecruitmentStage[]
+  vacancies         Vacancy[]
+  applicants        Applicant[]
+  reviewCycles      ReviewCycle[]
+  expenseCategories ExpenseCategory[]
+  projects          Project[]
+  budgets           Budget[]
+  expenses          Expense[]
+  recurringExpenses RecurringExpense[]
+  pettyCashBoxes    PettyCashBox[]
+  vendors           Vendor[]
+  purchaseRequests  PurchaseRequest[]
+  purchaseOrders    PurchaseOrder[]
+  salaryComponents  SalaryComponent[]
+  payrollRuns       PayrollRun[]
+  folders           Folder[]
+  documents         Document[]
+  announcements     Announcement[]
+  calendar          CalendarEntry[]
+  articles          Article[]
+  assetCategories   AssetCategory[]
+  assets            Asset[]
+  vehicles          Vehicle[]
+  stockItems        StockItem[]
+  stockStores       StockStore[]
+  tasks             Task[]
+  checklists        Checklist[]
+
+  @@map("organisations")
+}
+
+enum CompanyKind {
+  PARENT
+  SUBSIDIARY
+}
+
+/// A registered business entity. Subsidiaries point at the company that owns them.
+model Company {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  organisationId     String       @map("organisation_id") @db.Uuid
+  parentId           String?      @map("parent_id") @db.Uuid
+  kind               CompanyKind  @default(SUBSIDIARY)
+  name               String
+  code               String
+  registrationNumber String?      @map("registration_number")
+  taxNumber          String?      @map("tax_number")
+  status             RecordStatus @default(ACTIVE)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  parent       Company?     @relation("CompanyTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children     Company[]    @relation("CompanyTree")
+  branches     Branch[]
+  departments  Department[]
+
+  @@unique([organisationId, code])
+  @@index([organisationId, status])
+  @@map("companies")
+}
+
+model Branch {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  companyId      String       @map("company_id") @db.Uuid
+  name           String
+  code           String
+  address        String?
+  city           String?
+  state          String?
+  country        String       @default("Nigeria")
+  phone          String?
+  isHeadOffice   Boolean      @default(false) @map("is_head_office")
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  company        Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  locations      Location[]
+  departments    Department[]
+  users          User[]
+  employees      Employee[]
+  offices        OfficeServer[]
+  attendance     AttendanceEntry[]
+  attendanceRule AttendanceRule?
+  holidays       PublicHoliday[]
+  doors          Door[]
+  accessZones    AccessZone[]
+  vacancies      Vacancy[]
+  pettyCashBoxes PettyCashBox[]
+  announcements  Announcement[]
+  calendar       CalendarEntry[]
+  assets         Asset[]
+  stockStores    StockStore[]
+  tasks          Task[]
+
+  @@unique([organisationId, code])
+  @@index([organisationId, status])
+  @@index([companyId])
+  @@map("branches")
+}
+
+enum LocationKind {
+  BUILDING
+  FLOOR
+  OFFICE
+  MEETING_ROOM
+  STORAGE
+  SERVER_ROOM
+  RECORDS_ROOM
+  ENTRANCE
+  OTHER
+}
+
+/// A physical place inside a branch. Doors, devices and assets are placed here in later phases.
+model Location {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  branchId       String       @map("branch_id") @db.Uuid
+  parentId       String?      @map("parent_id") @db.Uuid
+  name           String
+  code           String
+  kind           LocationKind @default(OFFICE)
+  isRestricted   Boolean      @default(false) @map("is_restricted")
+  description    String?
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  parent       Location?    @relation("LocationTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children     Location[]   @relation("LocationTree")
+  devices      Device[]
+  doors        Door[]
+  assets       Asset[]
+
+  @@unique([organisationId, code])
+  @@index([branchId, status])
+  @@map("locations")
+}
+
+model Department {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  companyId      String       @map("company_id") @db.Uuid
+  branchId       String?      @map("branch_id") @db.Uuid
+  parentId       String?      @map("parent_id") @db.Uuid
+  headUserId     String?      @map("head_user_id") @db.Uuid
+  name           String
+  code           String
+  description    String?
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation      Organisation       @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch            Branch?            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  parent            Department?        @relation("DepartmentTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children          Department[]       @relation("DepartmentTree")
+  head              User?              @relation("DepartmentHead", fields: [headUserId], references: [id], onDelete: SetNull)
+  positions         Position[]
+  users             User[]             @relation("DepartmentMembers")
+  employees         Employee[]
+  accessRules       AccessRule[]
+  approvalRules     ApprovalRule[]
+  vacancies         Vacancy[]
+  budgets           Budget[]
+  expenses          Expense[]
+  recurringExpenses RecurringExpense[]
+  purchaseRequests  PurchaseRequest[]
+  folders           Folder[]
+  documentShares    DocumentShare[]
+  announcements     Announcement[]
+  calendar          CalendarEntry[]
+  assets            Asset[]
+  stockMovements    StockMovement[]
+  tasks             Task[]
+  checklists        Checklist[]
+
+  @@unique([organisationId, code])
+  @@index([organisationId, status])
+  @@map("departments")
+}
+
+model Position {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  departmentId   String       @map("department_id") @db.Uuid
+  title          String
+  code           String
+  grade          String?
+  description    String?
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  employees    Employee[]
+  vacancies    Vacancy[]
+
+  @@unique([organisationId, code])
+  @@index([departmentId, status])
+  @@map("positions")
+}

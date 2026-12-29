@@ -1,0 +1,64 @@
+enum IdCardStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum PrintStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+/// A printed identity card. Separate from Card, which is the chip a reader sees: the QR code here says who someone is and opens nothing.
+model IdCard {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  employeeId     String       @map("employee_id") @db.Uuid
+  /// What the QR code holds. Long and random, so nobody can find a card by guessing.
+  code           String       @unique
+  template       String
+  /// Exactly what is printed, kept even if the person's record changes later.
+  name           String
+  staffNumber    String       @map("staff_number")
+  department     String
+  status         IdCardStatus @default(ACTIVE)
+  statusReason   String?      @map("status_reason")
+  validUntil     DateTime     @map("valid_until") @db.Date
+  issuedBy       String       @map("issued_by")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  endedAt        DateTime?    @map("ended_at") @db.Timestamptz(3)
+
+  employee  Employee   @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  printJobs PrintJob[]
+
+  @@index([organisationId, status])
+  @@index([employeeId])
+  @@map("id_cards")
+}
+
+model PrintJob {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organisationId String      @map("organisation_id") @db.Uuid
+  idCardId       String      @map("id_card_id") @db.Uuid
+  deviceId       String      @map("device_id") @db.Uuid
+  copies         Int         @default(1)
+  status         PrintStatus @default(PENDING)
+  detail         String?
+  simulated      Boolean     @default(false)
+  /// The finished pictures waiting for the office: side, checksum and size of each.
+  sides          Json
+  requestedBy    String      @map("requested_by")
+  requestedById  String?     @map("requested_by_id") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt      DateTime?   @map("started_at") @db.Timestamptz(3)
+  finishedAt     DateTime?   @map("finished_at") @db.Timestamptz(3)
+
+  idCard IdCard @relation(fields: [idCardId], references: [id], onDelete: Restrict)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+
+  @@index([organisationId, status, createdAt])
+  @@index([deviceId, status])
+  @@map("print_jobs")
+}

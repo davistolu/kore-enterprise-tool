@@ -1,0 +1,104 @@
+/// A kind of leave and its rules. Changing a rule changes everyone's balance for the current year.
+model LeaveType {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  code           String
+  description    String?
+  /// Null means no limit, so there is no balance to run out of.
+  daysPerYear    Decimal?     @map("days_per_year") @db.Decimal(4, 1)
+  /// Most unused days that move into the next year.
+  carryOverDays  Decimal      @default(0) @map("carry_over_days") @db.Decimal(4, 1)
+  paid           Boolean      @default(true)
+  noticeDays     Int          @default(0) @map("notice_days")
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation      @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  requests     LeaveRequest[]
+  adjustments  LeaveAdjustment[]
+
+  @@unique([organisationId, code])
+  @@map("leave_types")
+}
+
+/// A day nobody is expected at work, for everyone or for one branch.
+model PublicHoliday {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  branchId       String?  @map("branch_id") @db.Uuid
+  day            DateTime @db.Date
+  name           String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([organisationId, day])
+  @@map("public_holidays")
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model LeaveRequest {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  employeeId    String      @map("employee_id") @db.Uuid
+  typeId        String      @map("type_id") @db.Uuid
+  from          DateTime    @db.Date
+  to            DateTime    @db.Date
+  halfDay       Boolean     @default(false) @map("half_day")
+  reason        String?
+  status        LeaveStatus @default(PENDING)
+  requestedById String?     @map("requested_by_id") @db.Uuid
+  requestedBy   String      @map("requested_by")
+  decidedBy     String?     @map("decided_by")
+  decidedAt     DateTime?   @map("decided_at") @db.Timestamptz(3)
+  decisionNote  String?     @map("decision_note")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  employee Employee   @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  type     LeaveType  @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  days     LeaveDay[]
+
+  @@index([employeeId, from])
+  @@index([status, from])
+  @@map("leave_requests")
+}
+
+/// One row for each working day taken. Balances, attendance and pay all count these, so they can't disagree.
+model LeaveDay {
+  requestId String   @map("request_id") @db.Uuid
+  day       DateTime @db.Date
+  amount    Decimal  @db.Decimal(2, 1)
+
+  request LeaveRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@id([requestId, day])
+  @@index([day])
+  @@map("leave_days")
+}
+
+/// Days added or taken away by hand, such as a balance from before this system. Never edited; a mistake gets a second row.
+model LeaveAdjustment {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  typeId     String   @map("type_id") @db.Uuid
+  year       Int
+  days       Decimal  @db.Decimal(4, 1)
+  reason     String
+  byName     String   @map("by_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  type     LeaveType @relation(fields: [typeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, year])
+  @@map("leave_adjustments")
+}

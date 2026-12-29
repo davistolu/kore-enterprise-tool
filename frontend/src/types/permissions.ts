@@ -1,0 +1,31 @@
+/** Mirrors the backend catalogue. Only used to hide things: the API makes the real decision. */
+export type Permission =
+  | 'organisation.view' | 'organisation.manage' | 'organisation.export' | 'departments.manage' | 'positions.manage'
+  | 'users.view' | 'users.create' | 'users.update' | 'users.suspend' | 'users.export'
+  | 'employees.view' | 'employees.view_private' | 'employees.create' | 'employees.update' | 'employees.status' | 'employees.export'
+  | 'cards.view' | 'cards.manage'
+  | 'attendance.view' | 'attendance.correct' | 'attendance.approve' | 'attendance.manage' | 'attendance.export'
+  | 'leave.view' | 'leave.request' | 'leave.approve' | 'leave.manage' | 'leave.export'
+  | 'doors.view' | 'doors.manage' | 'doors.grant' | 'doors.control'
+  | 'offices.view' | 'offices.manage' | 'offices.command' | 'offices.review'
+  | 'approvals.manage'
+  | 'recruitment.view' | 'recruitment.manage' | 'recruitment.pay'
+  | 'reviews.view' | 'reviews.manage'
+  | 'conduct.view' | 'conduct.manage'
+  | 'expenses.view' | 'expenses.create' | 'expenses.pay' | 'expenses.export'
+  | 'budgets.view'
+  | 'finance.manage'
+  | 'purchases.view' | 'purchases.request' | 'purchases.order' | 'purchases.receive'
+  | 'vendors.view' | 'vendors.manage'
+  | 'payslips.view'
+  | 'payroll.view' | 'payroll.manage' | 'payroll.pay'
+  | 'documents.view' | 'documents.add' | 'documents.manage' | 'documents.restricted'
+  | 'news.manage'
+  | 'assets.view' | 'assets.manage'
+  | 'stock.view' | 'stock.move' | 'stock.manage'
+  | 'tasks.view' | 'tasks.create' | 'tasks.manage'
+  | 'vehicles.view' | 'vehicles.manage'
+  | 'reports.view'
+  | 'roles.view' | 'roles.manage' | 'audit.view' | 'audit.export';
+
+export type Scope = 'OWN' | 'DEPARTMENT' | 'BRANCH' | 'ALL';

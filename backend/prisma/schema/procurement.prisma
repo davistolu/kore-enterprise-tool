@@ -1,0 +1,166 @@
+model Vendor {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  code           String
+  supplies       String?
+  contactName    String?      @map("contact_name")
+  email          String?
+  phone          String?
+  address        String?
+  taxNumber      String?      @map("tax_number")
+  bankName       String?      @map("bank_name")
+  bankAccount    String?      @map("bank_account")
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation       @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  quotations   Quotation[]
+  orders       PurchaseOrder[]
+  expenses     Expense[]
+  recurring    RecurringExpense[]
+  assets       Asset[]
+
+  @@unique([organisationId, code])
+  @@map("vendors")
+}
+
+enum PurchaseRequestStatus {
+  WAITING
+  APPROVED
+  REJECTED
+  ORDERED
+  CANCELLED
+}
+
+model PurchaseRequest {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  organisationId String                @map("organisation_id") @db.Uuid
+  number         String
+  title          String
+  reason         String?
+  departmentId   String                @map("department_id") @db.Uuid
+  neededBy       DateTime?             @map("needed_by") @db.Date
+  estimate       Decimal               @db.Decimal(18, 2)
+  status         PurchaseRequestStatus @default(WAITING)
+  requestedById  String?               @map("requested_by_id") @db.Uuid
+  requestedBy    String                @map("requested_by")
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation          @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  department   Department            @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  requester    User?                 @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  lines        PurchaseRequestLine[]
+  quotations   Quotation[]
+  orders       PurchaseOrder[]
+
+  @@unique([organisationId, number])
+  @@index([organisationId, status])
+  @@map("purchase_requests")
+}
+
+model PurchaseRequestLine {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  requestId String  @map("request_id") @db.Uuid
+  order     Int
+  name      String
+  quantity  Decimal @db.Decimal(14, 2)
+  unit      String?
+  price     Decimal @db.Decimal(18, 2)
+
+  request PurchaseRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@map("purchase_request_lines")
+}
+
+model Quotation {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  requestId  String    @map("request_id") @db.Uuid
+  vendorId   String    @map("vendor_id") @db.Uuid
+  amount     Decimal   @db.Decimal(18, 2)
+  validUntil DateTime? @map("valid_until") @db.Date
+  note       String?
+  chosen     Boolean   @default(false)
+  byName     String    @map("by_name")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  request PurchaseRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  vendor  Vendor          @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@map("quotations")
+}
+
+enum PurchaseOrderStatus {
+  SENT
+  PART_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  organisationId String              @map("organisation_id") @db.Uuid
+  number         String
+  requestId      String              @map("request_id") @db.Uuid
+  vendorId       String              @map("vendor_id") @db.Uuid
+  total          Decimal             @db.Decimal(18, 2)
+  expectedOn     DateTime?           @map("expected_on") @db.Date
+  terms          String?
+  status         PurchaseOrderStatus @default(SENT)
+  createdBy      String              @map("created_by")
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation Organisation        @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  request      PurchaseRequest     @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  vendor       Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  lines        PurchaseOrderLine[]
+  deliveries   GoodsReceipt[]
+  bills        Expense[]
+
+  @@unique([organisationId, number])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  orderId  String  @map("order_id") @db.Uuid
+  order    Int
+  name     String
+  quantity Decimal @db.Decimal(14, 2)
+  unit     String?
+  price    Decimal @db.Decimal(18, 2)
+
+  purchaseOrder PurchaseOrder      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  received      GoodsReceiptLine[]
+
+  @@map("purchase_order_lines")
+}
+
+model GoodsReceipt {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  orderId    String   @map("order_id") @db.Uuid
+  receivedOn DateTime @map("received_on") @db.Date
+  note       String?
+  byName     String   @map("by_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order PurchaseOrder      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  lines GoodsReceiptLine[]
+
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptLine {
+  receiptId   String  @map("receipt_id") @db.Uuid
+  orderLineId String  @map("order_line_id") @db.Uuid
+  quantity    Decimal @db.Decimal(14, 2)
+
+  receipt GoodsReceipt      @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  line    PurchaseOrderLine @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+
+  @@id([receiptId, orderLineId])
+  @@map("goods_receipt_lines")
+}

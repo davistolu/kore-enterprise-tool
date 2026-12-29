@@ -1,0 +1,121 @@
+enum EmployeeStatus {
+  ONBOARDING
+  ACTIVE
+  SUSPENDED
+  LEFT
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERN
+  TEMPORARY
+}
+
+/// A person who works here. Separate from User, because many staff never sign in to anything.
+model Employee {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  organisationId    String         @map("organisation_id") @db.Uuid
+  staffNumber       String         @map("staff_number")
+  firstName         String         @map("first_name")
+  middleName        String?        @map("middle_name")
+  lastName          String         @map("last_name")
+  workEmail         String?        @map("work_email")
+  workPhone         String?        @map("work_phone")
+  status            EmployeeStatus @default(ONBOARDING)
+  employmentType    EmploymentType @default(FULL_TIME) @map("employment_type")
+  startDate         DateTime       @map("start_date") @db.Date
+  endDate           DateTime?      @map("end_date") @db.Date
+  branchId          String         @map("branch_id") @db.Uuid
+  departmentId      String         @map("department_id") @db.Uuid
+  positionId        String?        @map("position_id") @db.Uuid
+  managerId         String?        @map("manager_id") @db.Uuid
+  shiftId           String?        @map("shift_id") @db.Uuid
+  userId            String?        @unique @map("user_id") @db.Uuid
+  /// Private details. Returned only to people with employees.view_private.
+  personalEmail     String?        @map("personal_email")
+  personalPhone     String?        @map("personal_phone")
+  dateOfBirth       DateTime?      @map("date_of_birth") @db.Date
+  address           String?
+  nextOfKinName     String?        @map("next_of_kin_name")
+  nextOfKinPhone    String?        @map("next_of_kin_phone")
+  nextOfKinRelation String?        @map("next_of_kin_relation")
+  /// Passport photograph. The files live in private storage; only their folder is kept here.
+  photoKey          String?        @map("photo_key")
+  photoAt           DateTime?      @map("photo_at") @db.Timestamptz(3)
+  /// When they filled in their own details through a profile link.
+  profileDoneAt DateTime? @map("profile_done_at") @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organisation   Organisation           @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  branch         Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department     Department             @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  position       Position?              @relation(fields: [positionId], references: [id], onDelete: SetNull)
+  manager        Employee?              @relation("ReportsTo", fields: [managerId], references: [id], onDelete: SetNull)
+  reports        Employee[]             @relation("ReportsTo")
+  shift          Shift?                 @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  user           User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  history        EmployeeStatusChange[]
+  profileLinks ProfileLink[]
+  cards          Card[]
+  idCards        IdCard[]
+  attendance     AttendanceEntry[]
+  corrections    AttendanceCorrection[]
+  accessRules    AccessRule[]
+  doorEvents     DoorEvent[]
+  leave          LeaveRequest[]
+  leaveChanges   LeaveAdjustment[]
+  application    JobApplication?
+  reviews        Review[]
+  conduct        ConductRecord[]
+  benefits       EmployeeBenefit[]
+  salaries       Salary[]
+  payExtras      PayExtra[]
+  payslips       Payslip[]
+  folder         Folder?
+  assets         Asset[]
+  vehicles       Vehicle[]
+  stockMovements StockMovement[]
+  tasks          Task[]
+
+  @@unique([organisationId, staffNumber])
+  @@index([organisationId, status])
+  @@index([branchId, status])
+  @@index([departmentId])
+  @@index([managerId])
+  @@map("employees")
+}
+
+model EmployeeStatusChange {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  employeeId  String          @map("employee_id") @db.Uuid
+  from        EmployeeStatus?
+  to          EmployeeStatus
+  reason      String?
+  effectiveOn DateTime        @map("effective_on") @db.Date
+  byName      String          @map("by_name")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, createdAt])
+  @@map("employee_status_changes")
+}
+
+/// A private link a new employee uses to fill in their own details. Works once. Only its hash is kept.
+model ProfileLink {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  employeeId  String    @map("employee_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt      DateTime? @map("used_at") @db.Timestamptz(3)
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId])
+  @@map("profile_links")
+}
