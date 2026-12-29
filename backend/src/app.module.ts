@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { AccessGuard } from './common/guards/access.guard';
@@ -8,7 +8,9 @@ import { ConfigModule, ENV } from './config/config.module';
 import type { Env } from './config/env';
 import { DatabaseModule } from './database/database.module';
 import { InfrastructureModule } from './infrastructure/infrastructure.module';
+import { FinishWork } from './infrastructure/jobs/finish-work.interceptor';
 import { RedisThrottlerStorage } from './infrastructure/throttle/redis-throttler-storage';
+import { whoFor } from './infrastructure/throttle/who';
 import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { FilesModule } from './modules/files/files.module';
 import { RecruitmentModule } from './modules/recruitment/recruitment.module';
@@ -47,6 +49,7 @@ import { UsersModule } from './modules/users/users.module';
       inject: [ENV],
       useFactory: (env: Env) => ({
         throttlers: [{ limit: 600, ttl: 60_000 }],
+        getTracker: whoFor,
         // Tests sign in many times from one address.
         skipIf: () => env.NODE_ENV === 'test' && process.env.TEST_THROTTLE !== 'on',
         storage: env.REDIS_URL ? new RedisThrottlerStorage(env.REDIS_URL) : undefined,
@@ -72,6 +75,7 @@ import { UsersModule } from './modules/users/users.module';
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AccessGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    { provide: APP_INTERCEPTOR, useClass: FinishWork },
     { provide: APP_PIPE, useFactory: () => appValidationPipe() },
   ],
 })

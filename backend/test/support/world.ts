@@ -31,7 +31,7 @@ export class World {
   static async create({ listen = false } = {}): Promise<World> {
     const { app } = await createApp();
     // Tests decide when events run, through settle(). The timer would race with them.
-    Object.assign(app.get(JobRunner), { every: () => undefined, runSoon: () => undefined });
+    Object.assign(app.get(JobRunner), { every: () => undefined, runSoon: () => undefined, finish: async () => undefined, catchUp: async () => undefined });
     if (listen) await app.listen(0, '127.0.0.1');
     else await app.init();
     const world = new World(app, app.get(PrismaService));
@@ -45,7 +45,7 @@ export class World {
   /** A second copy of the API with the same data, as when a host runs several. */
   async copy(): Promise<World> {
     const { app } = await createApp();
-    Object.assign(app.get(JobRunner), { every: () => undefined, runSoon: () => undefined });
+    Object.assign(app.get(JobRunner), { every: () => undefined, runSoon: () => undefined, finish: async () => undefined, catchUp: async () => undefined });
     await app.listen(0, '127.0.0.1');
     const world = new World(app, app.get(PrismaService));
     world.organisationId = this.organisationId;

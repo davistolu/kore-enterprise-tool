@@ -5,7 +5,7 @@ import { RequestContext } from '../../common/context/request-context';
 import { JobRunner } from '../jobs/job-runner';
 import type { DomainEvents, EventType } from './event-types';
 
-const JOB = 'dispatch-events';
+export const DISPATCH_EVENTS = 'dispatch-events';
 const MAX_ATTEMPTS = 8;
 
 interface Handler {
@@ -31,7 +31,7 @@ export class EventBus implements OnApplicationBootstrap {
   ) {}
 
   onApplicationBootstrap() {
-    this.jobs.every(JOB, 5_000, () => this.dispatchPending());
+    this.jobs.every(DISPATCH_EVENTS, 5_000, () => this.dispatchPending());
   }
 
   on<T extends EventType>(type: T, name: string, handle: (payload: DomainEvents[T], event: DomainEvent, tx: Db) => Promise<void>) {
@@ -42,12 +42,14 @@ export class EventBus implements OnApplicationBootstrap {
   }
 
   async publish<T extends EventType>(tx: Db, type: T, organisationId: string, payload: DomainEvents[T]): Promise<string> {
+    const context = RequestContext.get();
     const event = await tx.domainEvent.create({
-      data: { organisationId, type, payload: payload as Prisma.InputJsonValue, actorId: RequestContext.get()?.actor?.userId },
+      data: { organisationId, type, payload: payload as Prisma.InputJsonValue, actorId: context?.actor?.userId },
       select: { id: true },
     });
+    if (context) context.published = true;
     // Slight delay so the caller's transaction has committed. The regular run catches anything missed.
-    setTimeout(() => this.jobs.runSoon(JOB), 50).unref();
+    setTimeout(() => this.jobs.runSoon(DISPATCH_EVENTS), 50).unref();
     return event.id;
   }
 

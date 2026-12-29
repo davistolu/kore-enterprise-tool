@@ -19,6 +19,8 @@ export interface RequestStore {
   ip?: string;
   userAgent?: string;
   actor?: Actor;
+  /** Set when the request caused an event, so its work can be finished before the answer goes out. */
+  published?: boolean;
 }
 
 const storage = new AsyncLocalStorage<RequestStore>();

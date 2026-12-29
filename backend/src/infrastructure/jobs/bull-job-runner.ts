@@ -31,6 +31,10 @@ export class BullJobRunner extends JobRunner implements OnApplicationShutdown {
     this.queue.add(name, {}).catch((e: Error) => this.log.error(`Couldn't queue ${name}: ${e.message}`));
   }
 
+  // The workers share this through Redis, which needs a server that stays on.
+  finish = (name: string) => Promise.resolve(this.runSoon(name));
+  catchUp = () => Promise.resolve();
+
   async onApplicationShutdown() {
     await this.worker.close();
     await this.queue.close();

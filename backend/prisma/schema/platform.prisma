@@ -84,6 +84,14 @@ model EventDelivery {
   @@map("event_deliveries")
 }
 
+/// When each background job last ran, so it catches up after the server has slept.
+model JobRun {
+  name  String   @id
+  ranAt DateTime @map("ran_at") @db.Timestamptz(3)
+
+  @@map("job_runs")
+}
+
 /// Part of a file that is too large to send in one go. Kept until the last part arrives, or for an hour.
 model UploadPiece {
   uploadId  String   @map("upload_id") @db.Uuid

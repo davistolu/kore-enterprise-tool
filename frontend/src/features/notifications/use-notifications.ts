@@ -15,7 +15,10 @@ export interface Notification {
 
 const KEY = ['notifications'];
 
-export const useUnreadCount = () => useQuery({ queryKey: [...KEY, 'count'], queryFn: () => api.get<{ count: number }>('/notifications/unread-count'), refetchInterval: 120_000, select: (d) => d.count });
+/** Off for hosts that charge for every minute a connection stays open. Notifications are then checked for each minute. */
+const LIVE = import.meta.env.VITE_LIVE_UPDATES !== 'off';
+
+export const useUnreadCount = () => useQuery({ queryKey: [...KEY, 'count'], queryFn: () => api.get<{ count: number }>('/notifications/unread-count'), refetchInterval: LIVE ? 120_000 : 60_000, select: (d) => d.count });
 
 export const useNotifications = (page: number, pageSize: number, enabled = true) =>
   useQuery({ queryKey: [...KEY, 'list', page, pageSize], queryFn: () => api.get<Page<Notification>>('/notifications', { page, pageSize }), enabled });
@@ -29,6 +32,7 @@ export function useMarkRead() {
 export function useNotificationSocket() {
   const client = useQueryClient();
   useEffect(() => {
+    if (!LIVE) return;
     let socket: WebSocket | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wait = 2_000;
