@@ -16,7 +16,7 @@ export async function compile() {
     files.map(async (f) => {
       const filename = path.resolve('src', f);
       const { code } = await transform(await readFile(filename, 'utf8'), {
-        filename, swcrc: false, sourceMaps: 'inline', module: { type: 'commonjs' },
+        filename, swcrc: false, sourceMaps: 'inline', module: { type: 'commonjs', ignoreDynamic: true },
         jsc: { target: 'es2023', parser: { syntax: 'typescript', decorators: true }, transform: { legacyDecorator: true, decoratorMetadata: true, useDefineForClassFields: false } },
       });
       const target = path.join(OUT, f.replace(/\.ts$/, '.js'));

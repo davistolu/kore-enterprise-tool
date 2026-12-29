@@ -1,4 +1,3 @@
-import PDFDocument from 'pdfkit';
 import { FONT } from './fonts';
 
 /** Plain, printable A4 documents: a heading, some facts, tables and paragraphs. Noto Sans has the naira sign and the dotted Yoruba and Igbo letters. */
@@ -9,7 +8,9 @@ const LINE = '#D5DAD6';
 export interface PdfTable { title?: string; head: string[]; rows: (string | number | null | undefined)[][]; right?: number[]; widths?: number[]; total?: (string | number)[] }
 export interface PdfContents { organisation: string; title: string; subtitle?: string; facts?: [string, string | null | undefined][]; tables?: PdfTable[]; text?: string; foot?: string; landscape?: boolean }
 
-export function makePdf(c: PdfContents): Promise<Buffer> {
+export async function makePdf(c: PdfContents): Promise<Buffer> {
+  // Loaded this way because some hosts, Vercel among them, refuse to `require` the newer kind of module it is built on.
+  const { default: PDFDocument } = await import('pdfkit');
   const doc = new PDFDocument({ font: FONT.noto, size: 'A4', layout: c.landscape ? 'landscape' : 'portrait', margin: 44, bufferPages: true, info: { Title: c.title, Author: c.organisation } });
   const done = new Promise<Buffer>((resolve, reject) => {
     const parts: Buffer[] = [];
