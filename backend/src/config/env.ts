@@ -3,11 +3,17 @@ import { z } from 'zod';
 
 const optional = z.string().trim().transform((v) => v || undefined).optional();
 
+/**
+ * Neon shows its pooled address first. The backend can't use that one: it refuses the settings sent on connecting, and
+ * copies of the backend can't hear each other through it. The direct address is the same without "-pooler".
+ */
+export const directAddress = (url: string) => url.trim().replace(/-pooler(\.[^/?@]*\bneon\.tech\b)/, '$1');
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(4100),
   WEB_URL: z.url().default('http://localhost:4200'),
-  DATABASE_URL: z.string().min(1),
+  DATABASE_URL: z.string().min(1).transform(directAddress),
   ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64 encoded'),
   REDIS_URL: optional,
   SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).default(60),
