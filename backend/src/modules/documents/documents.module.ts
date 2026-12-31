@@ -16,7 +16,7 @@ import { FileInPieces } from '../../infrastructure/uploads/upload-pieces';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { AuditService } from '../audit-logs/audit.service';
 import { employeesWithin } from '../employees/employee-scope';
-import { inspectFile, MAX_FILE, type Upload, VIEWABLE } from '../files/file-kinds';
+import { inspectFile, MAX_DOCUMENT, type Upload, VIEWABLE } from '../files/file-kinds';
 import { fileOf } from '../files/files.module';
 import { NotificationsService } from '../notifications/notifications.service';
 import { chooseFromList } from '../organisation/structure';
@@ -207,7 +207,7 @@ export class DocumentsService implements OnModuleInit, OnApplicationBootstrap {
 
   async add(dto: AddDocumentDto, upload: Upload | undefined) {
     const actor = RequestContext.actor();
-    const f = inspectFile(upload);
+    const f = inspectFile(upload, { compressed: true, max: MAX_DOCUMENT });
     const manage = actor.permissions.has('documents.manage');
     let folderId = dto.folderId;
     if (dto.employeeId) {
@@ -259,7 +259,7 @@ export class DocumentsService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   async addVersion(id: string, dto: VersionDto, upload: Upload | undefined) {
-    const f = inspectFile(upload);
+    const f = inspectFile(upload, { compressed: true, max: MAX_DOCUMENT });
     // Checked before storing, so a refused upload leaves nothing behind.
     if (!this.mayEdit(RequestContext.actor(), await this.find(id))) throw forbidden('Only the owner or a document manager can change this.');
     const key = `documents/${randomUUID()}.${f.ending}`;
@@ -332,7 +332,7 @@ export class DocumentsService implements OnModuleInit, OnApplicationBootstrap {
   }
 }
 
-const Upload_ = () => UseInterceptors(FileInPieces('file', { limits: { fileSize: MAX_FILE, files: 1, fields: 10 } }));
+const Upload_ = () => UseInterceptors(FileInPieces('file', { limits: { fileSize: MAX_DOCUMENT, files: 1, fields: 10 } }));
 
 @ApiTags('Folders')
 @Controller('folders')

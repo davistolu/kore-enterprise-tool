@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addBusinessDefaults } from '../../src/modules/organisation/business-defaults';
 import { DocumentsService } from '../../src/modules/documents/documents.module';
@@ -20,7 +21,7 @@ const PDF = Buffer.from('%PDF-1.4 test');
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 describe('documents', () => {
-  const add = (who: Agent, o: Record<string, string>, file = PDF, name = 'file.pdf') => {
+  const add = (who: Agent, o: Record<string, string>, file: Buffer = PDF, name = 'file.pdf') => {
     const r = who.post('/api/v1/documents');
     for (const [k, v] of Object.entries({ title: 'Doc', classification: 'INTERNAL', ...o })) void r.field(k, v);
     return r.attach('file', file, name);
@@ -55,6 +56,34 @@ describe('documents', () => {
     expect(mine).toEqual([letter]);
     await (await w.as('hr_admin')).get(`/api/v1/documents/${secret}`).expect(404);
     await add(outsider.agent, { employeeId: staff.id }).expect(403);
+  });
+
+  it('takes compressed files as documents, only ever as a download, and nowhere else', async () => {
+    const folderId = (await w.prisma.folder.findFirstOrThrow({ where: { organisationId: w.organisationId, name: 'Policies' } })).id;
+    const tar = Buffer.alloc(1024);
+    tar.write('ustar', 257);
+    const files: Record<string, Buffer> = {
+      'Drawings.zip': Buffer.from('PK\x03\x04 and the rest', 'latin1'),
+      'Drawings.RAR': Buffer.from('Rar!\x1a\x07\x01\x00', 'latin1'),
+      'Drawings.7z': Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0, 4]),
+      'Drawings.tar': tar,
+      'Drawings.tar.gz': gzipSync(tar),
+      'Drawings.tgz': gzipSync(tar),
+    };
+    for (const [name, body] of Object.entries(files)) {
+      const id = await made(add(hr, { folderId, title: name }, body, name));
+      const back = await hr.get(`/api/v1/documents/${id}/file?view=true`).expect(200);
+      expect(back.headers['content-disposition']).toMatch(/^attachment/);
+      expect((await hr.get(`/api/v1/documents/${id}`)).body).toMatchObject({ fileName: name, viewable: false });
+      // The name alone is never trusted.
+      expect((await add(hr, { folderId }, Buffer.from('MZ nope'), name).expect(422)).body.error.fields.file).toContain('damaged');
+    }
+    const id = await made(add(hr, { folderId }));
+    await hr.post(`/api/v1/documents/${id}/versions`).attach('file', files['Drawings.zip'], 'v2.zip').expect(204);
+    const task = await made(ops.post('/api/v1/tasks').send({ title: 'Files', kind: 'MAINTENANCE', priority: 'LOW', departmentId: co.department.id }));
+    const refused = await ops.post('/api/v1/files').field('subject', 'task').field('subjectId', task).attach('file', files['Drawings.zip'], 'a.zip');
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.fields.file).toContain('isn’t accepted');
   });
 
   it('reminds the owner once before a document runs out', async () => {

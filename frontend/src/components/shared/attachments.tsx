@@ -12,6 +12,8 @@ import { PanelView } from './record-view';
 interface FileRow { id: string; name: string; label: string | null; size: number; byName: string; createdAt: string; viewable: boolean }
 export const fileSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 export const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx,.csv,.txt';
+/** Documents may also be compressed files. */
+export const DOCUMENT_ACCEPT = `${ACCEPT},.zip,.rar,.7z,.tar,.gz,.tgz`;
 
 /** Files kept with a record, such as receipts, quotes and CVs. */
 export function Attachments({ subject, subjectId, title = 'Files', hint = 'Nothing is attached yet.', flush }: { subject: string; subjectId: string; title?: string; hint?: string; flush?: boolean }) {

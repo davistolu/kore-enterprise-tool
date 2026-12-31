@@ -8,9 +8,9 @@ import { PrismaService } from '../../database/prisma.service';
 import { JobRunner } from '../jobs/job-runner';
 
 const HOUR = 3_600_000;
-const MOST_PIECES = 20;
+const MOST_PIECES = 30;
 /** What one person may have waiting, so unfinished uploads can't fill the database. */
-const MOST_WAITING = 60 * 1024 * 1024;
+const MOST_WAITING = 150 * 1024 * 1024;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Keeps the parts of large files until the last one arrives. They wait in the database, because each part can reach a different copy of the API. */
@@ -34,11 +34,24 @@ export class UploadPieces implements OnApplicationBootstrap {
 
   /** Puts the file together and forgets the parts. */
   async join(userId: string, uploadId: string, last: Buffer, count: number, limit: number): Promise<Buffer> {
-    const pieces = await this.prisma.uploadPiece.findMany({ where: { userId, uploadId }, orderBy: { number: 'asc' } });
+    const pieces = await this.prisma.uploadPiece.findMany({ where: { userId, uploadId }, orderBy: { number: 'asc' }, select: { number: true, size: true } });
     if (pieces.length !== count - 1 || pieces.some((p, i) => p.number !== i + 1)) throw invalid('Part of the file didn’t arrive. Please try again.', { file: 'Part of it didn’t arrive. Try again.' });
-    const whole = Buffer.concat([...pieces.map((p) => p.data), last]);
-    await this.prisma.uploadPiece.deleteMany({ where: { userId, uploadId } });
-    if (whole.length > limit) throw tooLarge(limit);
+    const forget = () => this.prisma.uploadPiece.deleteMany({ where: { userId, uploadId } });
+    const size = pieces.reduce((t, p) => t + p.size, last.length);
+    if (size > limit) {
+      await forget();
+      throw tooLarge(limit);
+    }
+    // One part at a time, so a large file is never held in memory several times over.
+    const whole = Buffer.allocUnsafe(size);
+    let at = 0;
+    for (const { number } of pieces) {
+      const { data } = await this.prisma.uploadPiece.findUniqueOrThrow({ where: { userId_uploadId_number: { userId, uploadId, number } }, select: { data: true } });
+      whole.set(data, at);
+      at += data.length;
+    }
+    whole.set(last, at);
+    await forget();
     return whole;
   }
 
