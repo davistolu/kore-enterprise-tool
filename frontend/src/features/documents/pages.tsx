@@ -93,7 +93,7 @@ export function DocumentsPage() {
   const [editing, setEditing] = useState<Folder | 'new' | null>(null);
   const [removing, setRemoving] = useState<Folder | null>(null);
   const now = folders.find((f) => f.id === chosen);
-  const add = can('documents.add') && <Button variant="primary" icon={<Plus />} onClick={() => list.set({ new: '1' })}>Add document</Button>;
+  const add = can('documents.add') && <Button variant="primary" icon={<Plus />} onClick={() => list.set({ new: '1' })}>Add documents</Button>;
   const manage = can('documents.manage');
   return (
     <Page title="Documents" description="Company files in one place. You only see what you’re allowed to open." actions={add}>
@@ -204,7 +204,7 @@ export function EmployeeDocuments({ id, name }: { id: string; name: string }) {
   const [adding, setAdding] = useState(false);
   const params = { employeeId: id, search: list.search, page: list.page, pageSize: list.pageSize };
   const query = useQuery({ queryKey: ['documents', params], queryFn: () => api.get<PageOf<Doc>>('/documents', params), placeholderData: keepPreviousData });
-  const add = can('documents.manage') && <Button icon={<Plus />} onClick={() => setAdding(true)}>Add document</Button>;
+  const add = can('documents.manage') && <Button icon={<Plus />} onClick={() => setAdding(true)}>Add documents</Button>;
   return (
     <>
       <DataTable name="employee-documents" columns={DOC_COLUMNS.filter((c) => c.id !== 'folder')} query={query} list={list} noun={['document', 'documents']} filters={add} onRowClick={(d) => void go(`/documents/${d.id}`)} empty={{ title: 'No documents yet', body: `Keep ${name}’s contract, certificates and letters here.` }} />

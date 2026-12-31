@@ -48,6 +48,19 @@ describe('a file sent in pieces', () => {
     expect(back.headers['content-length']).toBeUndefined();
   });
 
+  it('can be as large as 100 MB', async () => {
+    const file = pdf(100 * MB - 9);
+    const parts = split(file);
+    const id = randomUUID();
+    for (const [i, p] of parts.slice(0, -1).entries()) await send(hr, id, `${i + 1}/${parts.length}`, p).expect(202);
+    const made = (await send(hr, id, `${parts.length}/${parts.length}`, parts.at(-1)!, about()).expect(201)).body.id as string;
+    const back = await hr.get(`/api/v1/documents/${made}/file`).buffer().parse((res, done) => {
+      const got: Buffer[] = [];
+      res.on('data', (d: Buffer) => got.push(d)).on('end', () => done(null, Buffer.concat(got)));
+    });
+    expect(file.equals(back.body as Buffer)).toBe(true);
+  });
+
   it('is refused when a piece is missing, someone else sent it, or it is too large', async () => {
     const id = randomUUID();
     const [one, two] = split(pdf(5 * MB));
@@ -58,11 +71,11 @@ describe('a file sent in pieces', () => {
     await send(hr, 'nonsense', '1/2', randomBytes(10)).expect(422);
     await send(hr, id, '3/2', randomBytes(10)).expect(422);
     const big = randomUUID();
-    const piece = randomBytes(10 * MB);
-    await send(hr, big, '1/3', piece).expect(202);
-    await send(hr, big, '2/3', piece).expect(202);
-    const r = await send(hr, big, '3/3', piece, about()).expect(422);
-    expect(r.body.error.message).toContain('20 MB');
+    const piece = Buffer.alloc(51 * MB);
+    await send(hr, big, '1/2', piece).expect(202);
+    const r = await send(hr, big, '2/2', piece, about()).expect(422);
+    expect(r.body.error.message).toContain('100 MB');
+    expect(await a.prisma.uploadPiece.count({ where: { uploadId: big } })).toBe(0);
   });
 
   it('needs the same permission as the whole file', async () => {
